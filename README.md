@@ -126,7 +126,7 @@ The web app includes a compact in-app activity notification panel, searchable an
 
 ## Workspace polish
 
-The analysis screen previews a supplied HTTPS image before submission, reports its pixel dimensions and warns when the preview is low resolution. Users must confirm they have permission and a lawful basis before submitting. This is a basic client-side quality hint, not a blur, lighting, authenticity or liveness assessment. Activity history can be exported as CSV, and a first-time onboarding note explains the workflow. Settings describes current-browser sign-out; listing and remotely revoking sessions across devices is not implemented. Camera capture/upload is also not implemented because the API currently accepts public HTTPS image URLs only.
+The analysis screen previews a supplied HTTPS image before submission, reports its pixel dimensions and warns when the preview is low resolution. Users must confirm they have permission and a lawful basis before submitting. This is a basic client-side quality hint, not a blur, lighting, authenticity or liveness assessment. Activity history can be exported as CSV, and a first-time onboarding note explains the workflow. Settings includes active device-session listing, per-device revocation and current-device sign-out. Session records are server-side and revocation invalidates the token. Camera capture/upload is also not implemented because the API currently accepts public HTTPS image URLs only.
 
 
 ## Account privacy controls
