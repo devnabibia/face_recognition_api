@@ -5,3 +5,27 @@
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition:none!important}}
 
 .admin-account{align-items:center;gap:14px}.account-details{min-width:0;flex:1}.account-details small{overflow-wrap:anywhere}.account-state{font:10px 'DM Mono',monospace;text-transform:uppercase;letter-spacing:.7px;color:#9be2c1;background:#17372f;border:1px solid #2c5d4b;padding:6px 9px;border-radius:20px}.account-state.suspended{color:#ffb5bd;background:#3a202a;border-color:#70404b}.secondary.compact{padding:7px 10px;white-space:nowrap}.admin-account time{display:none}@media(max-width:650px){.admin-account{align-items:flex-start;flex-wrap:wrap}.account-details{flex-basis:calc(100% - 50px)}.account-state{margin-left:45px}.secondary.compact{margin-left:auto}}
+
+
+/* Installable mobile workspace */
+@media(max-width:650px){
+  body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+  .app-shell{min-height:100dvh}
+  .sidebar{position:fixed;z-index:30;left:0;right:0;bottom:0;top:auto;width:100%;height:auto;min-height:64px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));border-right:0;border-top:1px solid #2b4057;background:#091321f5;backdrop-filter:blur(18px);display:block}
+  .sidebar .brand,.sidebar .workspace-label,.sidebar .side-bottom{display:none}
+  .sidebar nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+  .sidebar .nav-item,.sidebar .nav-item:not(.active),.sidebar .nav-item.active{min-height:48px;padding:6px 2px;border:1px solid transparent;border-radius:10px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;font-size:9px;line-height:1.15;white-space:nowrap}
+  .sidebar .nav-item>span{font-size:18px;width:auto}
+  .sidebar .nav-item.active{font-size:9px;background:#153449;border-color:#2b5962}
+  .sidebar .nav-live{display:none}
+  .main-area{width:100%;min-width:0}
+  .topbar{height:58px;position:sticky;top:0;z-index:10}
+  .content{padding:24px 16px 30px}
+  .page-heading{gap:14px;margin-bottom:22px}
+  .page-heading .primary,.page-heading .secondary{width:100%;min-height:46px}
+  .metric-grid{gap:10px}.metric-card{border-radius:12px}.panel{padding:17px;border-radius:12px}
+  .stack input{min-height:48px;font-size:16px}.primary,.secondary{min-height:44px}
+  .activity-row{align-items:flex-start;flex-wrap:wrap}.activity-row time{width:100%;margin-left:45px}
+  .footer{padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+}
+@media(min-width:651px) and (max-width:900px){.sidebar{width:190px}.content{padding:30px 24px}}
