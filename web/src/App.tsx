@@ -103,7 +103,33 @@ function App() {
   useEffect(()=>{ document.documentElement.dataset.theme=theme; localStorage.setItem("smartbrain_theme",theme); },[theme]);
   useEffect(()=>{ let active=true; const check=()=>apiFetch("/health",{},undefined).then(()=>{if(active)setApiStatus("online");}).catch(()=>{if(active)setApiStatus("offline");}); check(); const timer=window.setInterval(check,60000); return ()=>{active=false;window.clearInterval(timer);}; },[]);
   useEffect(()=>{ if(profile) setProfileName(profile.name); },[profile]);
-  useEffect(()=>{ if(token) Promise.all([loadProfile(),loadHistory()]).catch(()=>{localStorage.removeItem("smartbrain_token");setToken("");setProfile(null);}); },[]);
+  useEffect(()=>{
+    if(!token) return;
+    let active=true;
+    (async()=>{
+      try {
+        await loadProfile(token);
+      } catch(err) {
+        if(!active) return;
+        const message=err instanceof Error?err.message:"Could not restore your session.";
+        const invalidSession=/401|invalid or expired|session expired|account is unavailable|account is suspended/i.test(message);
+        if(invalidSession) {
+          localStorage.removeItem("smartbrain_token");
+          setToken("");
+          setProfile(null);
+        } else {
+          setError("SmartBrain could not reconnect. Your saved session has been kept; check your connection and retry.");
+        }
+        return;
+      }
+      try {
+        await loadHistory();
+      } catch(err) {
+        if(active) setError(err instanceof Error?"Your session is active, but activity history could not be loaded.":"Your session is active, but activity history is temporarily unavailable.");
+      }
+    })();
+    return ()=>{active=false;};
+  },[]);
   useEffect(()=>{ if(!token) return; apiFetch("/api/v1/biometric-consent",{},token).then((data:{granted:boolean})=>setBiometricConsent(data.granted)).catch(()=>setConsentMessage("Consent status could not be loaded. Check your API connection.")); },[token]);
   async function authenticate(e:FormEvent) {
     e.preventDefault(); setBusy(true); setError("");
