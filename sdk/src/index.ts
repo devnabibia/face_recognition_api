@@ -10,6 +10,17 @@ export interface UserProfile {
   entries: number;
   joined: string;
 }
+export interface RecognitionFace {
+  top_row: number;
+  left_col: number;
+  bottom_row: number;
+  right_col: number;
+}
+export interface RecognitionResponse {
+  provider: "clarifai";
+  faces_detected: number;
+  faces: RecognitionFace[];
+}
 export interface ClientOptions {
   baseUrl: string;
   token?: string;
