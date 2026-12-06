@@ -20,3 +20,15 @@
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# Go
+/bin/
+*.test
+coverage.out
+
+# TypeScript SDK
+/sdk/node_modules/
+/sdk/dist/
+
+# Local configuration
+.env

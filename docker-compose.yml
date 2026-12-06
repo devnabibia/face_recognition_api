@@ -1,0 +1,29 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: smartbrain
+      POSTGRES_USER: smartbrain
+      POSTGRES_PASSWORD: smartbrain
+    ports: ["5432:5432"]
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./migrations/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smartbrain -d smartbrain"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  api:
+    build: .
+    ports: ["8080:8080"]
+    environment:
+      PORT: "8080"
+      DATABASE_URL: postgres://smartbrain:smartbrain@db:5432/smartbrain?sslmode=disable
+      JWT_SECRET: change-this-development-secret-to-a-random-32-character-value
+      ALLOWED_ORIGINS: http://localhost:5173
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  postgres_data:
