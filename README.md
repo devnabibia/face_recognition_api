@@ -117,3 +117,8 @@ The current face-analysis API still accepts public HTTPS image URLs only. Native
 ## Simple workspace improvements
 
 The web app includes a compact in-app activity notification panel, searchable and filterable recent activity, a daily activity count, editable display name, dark/light appearance preference, a basic help panel and an API/database health indicator. The health indicator checks the Go API's `/health` endpoint; it does not independently probe the Python detector. Theme preference is stored locally in the browser. Notification items are derived from the signed-in user's recent recognition history and are not push notifications.
+
+
+## Workspace polish
+
+The analysis screen previews a supplied HTTPS image before submission, reports its pixel dimensions and warns when the preview is low resolution. Users must confirm they have permission and a lawful basis before submitting. This is a basic client-side quality hint, not a blur, lighting, authenticity or liveness assessment. Activity history can be exported as CSV, and a first-time onboarding note explains the workflow. Settings describes current-browser sign-out; listing and remotely revoking sessions across devices is not implemented. Camera capture/upload is also not implemented because the API currently accepts public HTTPS image URLs only.
