@@ -28,7 +28,10 @@ function App() {
     if(!response.ok) throw new Error(body.error || `Request failed (${response.status})`);
     return body as T;
   }
-  async function loadHistory() {\n    const data=await request<{events:Array<{id:number;provider:string;status:string;created_at:string}>}>("/api/v1/recognitions");\n    setRecent(data.events.map(event=>({label: event.provider==="opencv"?"Face detection":event.provider, detail:event.status==="completed"?"Analysis completed":"Analysis status: "+event.status, time:event.created_at})));\n  }
+  async function loadHistory() {
+    const data=await request<{events:Array<{id:number;provider:string;status:string;created_at:string}>}>("/api/v1/recognitions");
+    setRecent(data.events.map(event=>({label: event.provider==="opencv"?"Face detection":event.provider, detail:event.status==="completed"?"Analysis completed":"Analysis status: "+event.status, time:event.created_at})));
+  }
   async function loadProfile(currentToken=token) {
     const headers = new Headers(); headers.set("Authorization",`Bearer ${currentToken}`);
     const response=await fetch(`${API}/api/v1/profile`,{headers});
