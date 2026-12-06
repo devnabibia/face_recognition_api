@@ -134,7 +134,7 @@ The analysis screen previews a supplied HTTPS image before submission, reports i
 - **Data export:** signed-in users can download a JSON export of their profile, recognition history, security events and current biometric-consent state from Settings.
 - **Account deletion:** signed-in users must provide their current password and type `DELETE MY ACCOUNT`. Related account rows are removed through database foreign-key cascades. This action is irreversible.
 - Exports intentionally exclude password hashes, authentication tokens and other users' information.
-- **Session limitation:** access tokens are currently stateless and expire after 24 hours. Cross-device session listing and remote revocation are not yet implemented; signing out removes only the current browser's stored token.
+- **Session management:** access tokens expire after 24 hours and are tied to persistent server-side session records. Users can list and revoke active sessions from Settings.
 
 ## Operational health
 
