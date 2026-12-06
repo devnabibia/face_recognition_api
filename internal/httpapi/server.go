@@ -14,7 +14,7 @@ import (
 )
 
 type Server struct { cfg config.Config; db *pgxpool.Pool; mux *http.ServeMux }
-type user struct { ID int64 `json:"id"`; Name string `json:"name"`; Email string `json:"email"`; Entries int `json:"entries"`; Joined time.Time `json:"joined"` }
+type user struct { ID int64 `json:"id"`; Name string `json:"name"`; Email string `json:"email"`; Entries int `json:"entries"`; Joined time.Time `json:"joined"`; Role string `json:"role"` }
 type credentials struct { Name string `json:"name"`; Email string `json:"email"`; Password string `json:"password"` }
 
 func New(cfg config.Config, db *pgxpool.Pool) http.Handler {
@@ -23,6 +23,9 @@ func New(cfg config.Config, db *pgxpool.Pool) http.Handler {
 	s.mux.HandleFunc("POST /api/v1/auth/register",s.register)
 	s.mux.HandleFunc("POST /api/v1/auth/login",s.login)
 	s.mux.Handle("GET /api/v1/profile",s.requireAuth(http.HandlerFunc(s.profile)))
+	s.mux.Handle("GET /api/v1/security/events",s.requireAuth(http.HandlerFunc(s.securityEvents)))
+	s.mux.Handle("GET /api/v1/admin/users",s.requireAuth(http.HandlerFunc(s.adminUsers)))
+	s.mux.Handle("GET /api/v1/admin/security-events",s.requireAuth(http.HandlerFunc(s.adminSecurityEvents)))
 	s.mux.Handle("GET /api/v1/biometric-consent",s.requireAuth(http.HandlerFunc(s.getBiometricConsent)))
 	s.mux.Handle("PUT /api/v1/biometric-consent",s.requireAuth(http.HandlerFunc(s.grantBiometricConsent)))
 	s.mux.Handle("DELETE /api/v1/biometric-consent",s.requireAuth(http.HandlerFunc(s.revokeBiometricConsent)))
@@ -44,6 +47,7 @@ func (s *Server) register(w http.ResponseWriter,r *http.Request) {
 	if err!=nil { fail(w,409,"an account with that email may already exist"); return }
 	_,err=tx.Exec(r.Context(),`INSERT INTO login(email,password_hash) VALUES($1,$2)`,in.Email,string(hash)); if err!=nil { fail(w,500,"could not create account"); return }
 	if err=tx.Commit(r.Context()); err!=nil { fail(w,500,"could not create account"); return }
+	s.recordSecurityEvent(r,id,"account.registered")
 	s.respondWithToken(w,id)
 }
 func (s *Server) login(w http.ResponseWriter,r *http.Request) {
@@ -52,6 +56,7 @@ func (s *Server) login(w http.ResponseWriter,r *http.Request) {
 	var id int64; var hash string
 	err:=s.db.QueryRow(r.Context(),`SELECT u.id,l.password_hash FROM users u JOIN login l ON l.email=u.email WHERE u.email=$1`,email).Scan(&id,&hash)
 	if err!=nil || bcrypt.CompareHashAndPassword([]byte(hash),[]byte(in.Password))!=nil { fail(w,401,"invalid email or password"); return }
+	s.recordSecurityEvent(r,id,"auth.login.succeeded")
 	s.respondWithToken(w,id)
 }
 func (s *Server) respondWithToken(w http.ResponseWriter,id int64) {
@@ -67,7 +72,7 @@ func (s *Server) requireAuth(next http.Handler) http.Handler { return http.Handl
 func (s *Server) profile(w http.ResponseWriter,r *http.Request) {
 	id:=userID(r); var u user
 	err:=s.db.QueryRow(r.Context(),`SELECT id,name,email,entries,joined FROM users WHERE id=$1`,id).Scan(&u.ID,&u.Name,&u.Email,&u.Entries,&u.Joined)
-	if err!=nil { fail(w,404,"user not found"); return }; writeJSON(w,200,u)
+	if err!=nil { fail(w,404,"user not found"); return }; if s.isAdminEmail(u.Email) { u.Role="admin" } else { u.Role="user" }; writeJSON(w,200,u)
 }
 type recognitionEvent struct {
  ID int64 `json:"id"`
