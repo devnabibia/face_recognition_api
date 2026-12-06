@@ -36,10 +36,23 @@ npm run typecheck
 npm run build
 ```
 
-Use `SmartBrainClient` from `sdk/src/index.ts` to register, log in and read the authenticated profile.
+Use `SmartBrainClient` from `sdk/src/index.ts` to register, log in, read the authenticated profile and call the recognition endpoint.
 
-## Face-recognition provider status
-The original repository did not contain a recognition provider integration; it only tracked image submissions as entry counts. The new endpoint is deliberately explicit that provider recognition is not implemented yet (HTTP 501). A real provider adapter must be selected and tested before this project can claim to detect or recognize faces. Do not send biometric images to an unconfigured service.
+## Face-recognition provider
+
+The API includes a Clarifai workflow adapter for face-region detection. Configure a Clarifai workflow that returns face bounding boxes.
+
+1. Create a Clarifai account and application, then create a Personal Access Token (PAT).
+2. Set `RECOGNITION_API_URL` to the workflow results endpoint:
+   `https://api.clarifai.com/v2/users/USER_ID/apps/APP_ID/workflows/WORKFLOW_ID/results`
+3. Set `RECOGNITION_API_KEY` to the PAT. Keep it server-side; never expose it in the TypeScript SDK or frontend.
+4. Restart the API and call the authenticated recognition route with a publicly reachable HTTPS image URL.
+
+The endpoint returns the number of detected face regions and normalized bounding boxes. It does not identify a person's real-world identity or match faces against an enrolled identity database. Recognition events are recorded against the authenticated account and increment its entry count.
+
+The submitted image URL must use HTTPS and must not point to localhost or a private IP address. Clarifai fetches the image remotely. Only submit images when you have the necessary consent and lawful basis, and review the provider's data handling and retention terms before using biometric data.
+
+See [Clarifai workflow inference](https://docs.clarifai.com/create/workflows/inference/) and [Clarifai authorization](https://docs.clarifai.com/control/authentication/authorize/).
 
 ## Production checklist
 - Use managed PostgreSQL with TLS, backups and least-privilege credentials.
