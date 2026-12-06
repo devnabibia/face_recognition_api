@@ -73,9 +73,9 @@ func (s *Server) recognize(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "image_url is required")
 		return
 	}
-	client, err := recognition.New(s.cfg.RecognitionURL, s.cfg.RecognitionAPIKey)
+	client, err := recognition.New(s.cfg.RecognitionURL)
 	if err != nil {
-		fail(w, 503, "Clarifai face-recognition provider is not configured")
+		fail(w, 503, "OpenCV detection worker is not configured")
 		return
 	}
 	result, err := client.Analyze(r.Context(), strings.TrimSpace(in.ImageURL))
@@ -95,7 +95,7 @@ func (s *Server) recognize(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	if _, err = tx.Exec(r.Context(),
-		`INSERT INTO recognition_events(user_id, provider, status) VALUES($1, 'clarifai', 'completed')`,
+		`INSERT INTO recognition_events(user_id, provider, status) VALUES($1, 'opencv', 'completed')`,
 		userID(r)); err != nil {
 		fail(w, 500, "could not save recognition result")
 		return
@@ -109,7 +109,7 @@ func (s *Server) recognize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{
-		"provider":       "clarifai",
+		"provider":       "opencv",
 		"faces_detected": len(result.Faces),
 		"faces":          result.Faces,
 	})

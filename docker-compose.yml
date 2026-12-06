@@ -14,6 +14,9 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  opencv:
+    build: ./opencv-worker
+    ports: ["8090:8090"]
   api:
     build: .
     ports: ["8080:8080"]
@@ -22,8 +25,11 @@ services:
       DATABASE_URL: postgres://smartbrain:smartbrain@db:5432/smartbrain?sslmode=disable
       JWT_SECRET: change-this-development-secret-to-a-random-32-character-value
       ALLOWED_ORIGINS: http://localhost:5173
+      OPENCV_SERVICE_URL: http://opencv:8090
     depends_on:
       db:
         condition: service_healthy
+      opencv:
+        condition: service_started
 volumes:
   postgres_data:

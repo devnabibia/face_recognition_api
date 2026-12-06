@@ -24,7 +24,7 @@ The Compose setup initializes PostgreSQL using `migrations/001_init.sql`.
 | POST | `/api/v1/auth/register` | Public | Create an account |
 | POST | `/api/v1/auth/login` | Public | Sign in |
 | GET | `/api/v1/profile` | Bearer token | Get the current user's profile |
-| POST | `/api/v1/recognitions` | Bearer token | Detect faces in a public HTTPS image URL using Clarifai |
+| POST | `/api/v1/recognitions` | Bearer token | Detect faces in a public HTTPS image URL using the local OpenCV worker |
 
 Registration and login accept JSON. Passwords must be 8–72 characters. Password hashes are never returned. Access tokens expire after 24 hours.
 
@@ -38,21 +38,13 @@ npm run build
 
 Use `SmartBrainClient` from `sdk/src/index.ts` to register, log in, read the authenticated profile and call the recognition endpoint.
 
-## Face-recognition provider
+## Local OpenCV face detector
 
-The API includes a Clarifai workflow adapter for face-region detection. Configure a Clarifai workflow that returns face bounding boxes.
+SmartBrain uses an open-source OpenCV Haar-cascade worker. No Clarifai account, API key, or paid inference API is required. The worker is a separate Python service under `opencv-worker/`; run it with Docker Compose alongside the Go API.
 
-1. Create a Clarifai account and application, then create a Personal Access Token (PAT).
-2. Set `RECOGNITION_API_URL` to the workflow results endpoint:
-   `https://api.clarifai.com/v2/users/USER_ID/apps/APP_ID/workflows/WORKFLOW_ID/results`
-3. Set `RECOGNITION_API_KEY` to the PAT. Keep it server-side; never expose it in the TypeScript SDK or frontend.
-4. Restart the API and call the authenticated recognition route with a publicly reachable HTTPS image URL.
+The worker accepts a public HTTPS image URL, downloads at most 10 MB, and returns normalized face bounding boxes. It does not identify a person's real-world identity or match faces against an enrolled identity database. Recognition events are recorded against the authenticated account and increment its entry count.
 
-The endpoint returns the number of detected face regions and normalized bounding boxes. It does not identify a person's real-world identity or match faces against an enrolled identity database. Recognition events are recorded against the authenticated account and increment its entry count.
-
-The submitted image URL must use HTTPS and must not point to localhost or a private IP address. Clarifai fetches the image remotely. Only submit images when you have the necessary consent and lawful basis, and review the provider's data handling and retention terms before using biometric data.
-
-See [Clarifai workflow inference](https://docs.clarifai.com/create/workflows/inference/) and [Clarifai authorization](https://docs.clarifai.com/control/authentication/authorize/).
+The Haar-cascade detector is a lightweight baseline and may miss faces or return false positives, especially with poor lighting, unusual angles, or low-resolution images. Only submit images when you have the necessary consent and lawful basis; apply appropriate biometric-data safeguards.
 
 ## Production checklist
 - Use managed PostgreSQL with TLS, backups and least-privilege credentials.
