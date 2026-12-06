@@ -23,6 +23,8 @@ func New(cfg config.Config, db *pgxpool.Pool) http.Handler {
 	s.mux.HandleFunc("POST /api/v1/auth/register",s.register)
 	s.mux.HandleFunc("POST /api/v1/auth/login",s.login)
 	s.mux.Handle("GET /api/v1/profile",s.requireAuth(http.HandlerFunc(s.profile)))
+	s.mux.Handle("GET /api/v1/account/export",s.requireAuth(http.HandlerFunc(s.exportAccount)))
+	s.mux.Handle("DELETE /api/v1/account",s.requireAuth(http.HandlerFunc(s.deleteAccount)))
 	s.mux.Handle("PATCH /api/v1/profile",s.requireAuth(http.HandlerFunc(s.updateProfile)))
 	s.mux.Handle("GET /api/v1/security/events",s.requireAuth(http.HandlerFunc(s.securityEvents)))
 	s.mux.Handle("GET /api/v1/admin/users",s.requireAuth(http.HandlerFunc(s.adminUsers)))
