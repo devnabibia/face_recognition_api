@@ -99,3 +99,15 @@ The API adds the `users.status` column automatically when it connects to Postgre
 ## Biometric feature boundary
 
 Face enrollment, biometric embeddings, identity matching and liveness/anti-spoofing are not enabled by this release. The current OpenCV Haar-cascade worker detects face regions only. Do not treat its output as identity verification. A production matching implementation still requires a selected and validated embedding model, consent-gated enrollment, encrypted template storage, revocation/deletion and retention workflows, liveness evaluation, threshold calibration, bias/false-match testing and human review. Consent by itself does not create an enrolled biometric profile.
+
+
+## Mobile app (installable PWA)
+
+The web client is configured as an installable Progressive Web App (PWA):
+
+- On Android, open the deployed HTTPS site in Chrome and choose **Install app** or **Add to Home screen**.
+- On iPhone/iPad, open the deployed HTTPS site in Safari, choose **Share**, then **Add to Home Screen**.
+- The mobile layout uses a compact bottom navigation, safe-area spacing and touch-sized controls.
+- The service worker caches the app shell for faster repeat launches. Authenticated API data and biometric images are deliberately not cached.
+
+The current face-analysis API still accepts public HTTPS image URLs only. Native camera capture/upload and offline recognition are not yet supported; the PWA does not claim otherwise. Camera access requires HTTPS and an explicit user action/permission. A future camera workflow must send captured images over an authenticated, size-limited upload endpoint and avoid storing them in the offline cache.
