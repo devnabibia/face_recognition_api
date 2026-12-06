@@ -43,7 +43,7 @@ The Compose setup initializes PostgreSQL using `migrations/001_init.sql`.
 | GET | `/api/v1/profile` | Bearer token | Get the current user's profile and role |
 | GET | `/api/v1/security/events` | Bearer token | Read the latest 50 account security events |
 | GET | `/api/v1/admin/users` | Admin bearer token | Read the latest 200 user accounts |
-| GET | `/api/v1/admin/security-events` | Admin bearer token | Read the latest 200 security events |
+| GET | `/api/v1/admin/security-events` | Admin bearer token | Read the latest 200 security events |\n| GET | `/api/v1/admin/metrics` | Admin bearer token | Aggregate account, analysis and security metrics |\n| PATCH | `/api/v1/admin/users/{id}/status` | Admin bearer token | Suspend or reactivate a standard account |\n| GET | `/api/v1/admin/export/users.csv` | Admin bearer token | Export account records as CSV |
 | GET | `/api/v1/recognitions` | Bearer token | Read the latest 50 recognition events for the signed-in user |\n| POST | `/api/v1/recognitions` | Bearer token | Detect faces in a public HTTPS image URL |
 
 Passwords must be 8–72 characters. Password hashes are never returned. Access tokens expire after 24 hours.
@@ -78,4 +78,20 @@ Before any biometric matching is added, the project needs a documented lawful ba
 - Set exact frontend origins in `ALLOWED_ORIGINS` and comma-separated administrator emails in `ADMIN_EMAILS`.
 - Put the API behind HTTPS and enforce request/image limits at ingress.
 - Authentication endpoints are protected by a per-process IP rate limiter (10 attempts/minute); use an edge/WAF or shared rate-limit store for multi-instance deployments.
-- Security headers are applied to API responses. The API records successful registration and sign-in events. Administrator access is granted only to emails listed in `ADMIN_EMAILS`; the dashboard exposes read-only user and security-event views. Add edge-level rate limiting, alerting and operational access reviews before production use.
+- Security headers are applied to API responses. The API records successful registration, failed sign-in attempts for known accounts, repeated-failure alerts and administrator account-status changes. The admin dashboard exposes aggregate metrics, CSV export, and suspend/reactivate controls for standard accounts. Administrator accounts cannot be suspended through this endpoint. Account status is checked on authenticated API requests, so suspending an account also blocks its existing bearer token. Failed sign-in events are scoped to known accounts; unknown emails receive the same generic authentication error to reduce account enumeration. No raw IP addresses are stored by this feature. The in-memory rate limiter is per instance: use an edge/WAF or shared rate-limit store for multi-instance deployments.
+
+
+## Administration and monitoring
+
+The administrator allowlist is configured with comma-separated email addresses in `ADMIN_EMAILS`. Admin APIs require an authenticated token and an allowlisted account. The console provides:
+
+- Account totals, suspended-account totals, analysis counts and 24-hour security activity.
+- Suspend/reactivate controls for non-administrator accounts.
+- CSV export of account metadata.
+- Security audit events, including failed logins for known accounts and repeated-failure alerts.
+
+The API adds the `users.status` column automatically when it connects to PostgreSQL. Existing accounts default to `active`. The API checks this status for each authenticated request; suspension therefore invalidates access from already-issued bearer tokens.
+
+## Biometric feature boundary
+
+Face enrollment, biometric embeddings, identity matching and liveness/anti-spoofing are not enabled by this release. The current OpenCV Haar-cascade worker detects face regions only. Do not treat its output as identity verification. A production matching implementation still requires a selected and validated embedding model, consent-gated enrollment, encrypted template storage, revocation/deletion and retention workflows, liveness evaluation, threshold calibration, bias/false-match testing and human review. Consent by itself does not create an enrolled biometric profile.
