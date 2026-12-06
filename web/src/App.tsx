@@ -6,7 +6,37 @@ type AdminMetrics = { users:number; suspended_users:number; recognitions:number;
 type AdminEvent = { id:number; user_id:number; event_type:string; created_at:string };
 type Face = { top_row:number; left_col:number; bottom_row:number; right_col:number };
 type Detection = { provider:string; faces_detected:number; faces:Face[] };
-const API = (import.meta.env.VITE_API_URL || "http://localhost:8080").replace(/\/$/, "");
+const configuredAPI = (import.meta.env.VITE_API_URL || "").trim();
+const API = (configuredAPI || (import.meta.env.DEV ? "http://localhost:8080" : "")).replace(/\/$/, "");
+async function apiFetch(path:string, init:RequestInit={}, authToken?:string) {
+  if (!API) throw new Error("SmartBrain API is not configured. Set VITE_API_URL in the frontend deployment and rebuild.");
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 60000);
+  const headers = new Headers(init.headers);
+  if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  if (authToken) headers.set("Authorization", `Bearer ${authToken}`);
+  try {
+    const response = await fetch(`${API}${path}`, { ...init, headers, signal: controller.signal });
+    const raw = await response.text();
+    let body:any = {};
+    if (raw) {
+      try { body = JSON.parse(raw); }
+      catch { body = { error: raw.slice(0, 180) }; }
+    }
+    if (!response.ok) throw new Error(body.error || `Request failed (${response.status})`);
+    return body;
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") {
+      throw new Error("The SmartBrain API took too long to respond. It may be waking up; please try again.");
+    }
+    if (error instanceof TypeError) {
+      throw new Error("Cannot reach the SmartBrain API. Check your connection, API availability and CORS configuration, then try again.");
+    }
+    throw error;
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
 const dateLabel = (value:string) => new Date(value).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"});
 function App() {
   const [token,setToken] = useState(() => localStorage.getItem("smartbrain_token") || "");
@@ -48,12 +78,7 @@ function App() {
   }),[recent,activityQuery,activityFilter]);
   const todayCount = useMemo(()=>recent.filter(item=>new Date(item.time).toDateString()===new Date().toDateString()).length,[recent]);
   async function request<T>(path:string,init:RequestInit={}) {
-    const headers = new Headers(init.headers); headers.set("Content-Type","application/json");
-    if(token) headers.set("Authorization",`Bearer ${token}`);
-    const response = await fetch(`${API}${path}`,{...init,headers});
-    const body = await response.json().catch(()=>({}));
-    if(!response.ok) throw new Error(body.error || `Request failed (${response.status})`);
-    return body as T;
+    return await apiFetch(path, init, token) as T;
   }
   async function loadAdminData(){ const [users,events,metrics]=await Promise.all([request<{users:AdminUser[]}>("/api/v1/admin/users"),request<{events:AdminEvent[]}>("/api/v1/admin/security-events"),request<AdminMetrics>("/api/v1/admin/metrics")]); setAdminUsers(users.users); setAdminEvents(events.events); setAdminMetrics(metrics); }
   async function changeAccountStatus(userId:number,status:"active"|"suspended"){ await request<{id:number;status:string}>(`/api/v1/admin/users/${userId}/status`,{method:"PATCH",body:JSON.stringify({status})}); await loadAdminData(); setNotice(`Account ${userId} is now ${status}.`); }
@@ -65,16 +90,21 @@ function App() {
     setRecent(data.events.map(event=>({label: event.provider==="opencv"?"Face detection":event.provider, detail:event.status==="completed"?"Analysis completed":"Analysis status: "+event.status, time:event.created_at})));
   }
   async function loadProfile(currentToken=token) {
-    const headers = new Headers(); headers.set("Authorization",`Bearer ${currentToken}`);
-    const response=await fetch(`${API}/api/v1/profile`,{headers});
-    if(!response.ok) throw new Error("Your session expired. Please sign in again.");
-    setProfile(await response.json() as Profile);
+    try {
+      const data = await apiFetch("/api/v1/profile", {}, currentToken) as Profile;
+      setProfile(data);
+    } catch (error) {
+      if (error instanceof Error && /401|invalid or expired|session/i.test(error.message)) {
+        throw new Error("Your session expired. Please sign in again.");
+      }
+      throw error;
+    }
   }
   useEffect(()=>{ document.documentElement.dataset.theme=theme; localStorage.setItem("smartbrain_theme",theme); },[theme]);
-  useEffect(()=>{ const check=()=>fetch(`${API}/health`).then(r=>setApiStatus(r.ok?"online":"offline")).catch(()=>setApiStatus("offline")); check(); const timer=window.setInterval(check,60000); return ()=>window.clearInterval(timer); },[]);
+  useEffect(()=>{ let active=true; const check=()=>apiFetch("/health",{},undefined).then(()=>{if(active)setApiStatus("online");}).catch(()=>{if(active)setApiStatus("offline");}); check(); const timer=window.setInterval(check,60000); return ()=>{active=false;window.clearInterval(timer);}; },[]);
   useEffect(()=>{ if(profile) setProfileName(profile.name); },[profile]);
   useEffect(()=>{ if(token) Promise.all([loadProfile(),loadHistory()]).catch(()=>{localStorage.removeItem("smartbrain_token");setToken("");setProfile(null);}); },[]);
-  useEffect(()=>{ if(!token) return; const headers=new Headers(); headers.set("Authorization",`Bearer ${token}`); fetch(`${API}/api/v1/biometric-consent`,{headers}).then(async response=>{ if(!response.ok) throw new Error("Could not load consent status"); const data=await response.json() as {granted:boolean}; setBiometricConsent(data.granted); }).catch(()=>setConsentMessage("Consent status could not be loaded.")); },[token]);
+  useEffect(()=>{ if(!token) return; apiFetch("/api/v1/biometric-consent",{},token).then((data:{granted:boolean})=>setBiometricConsent(data.granted)).catch(()=>setConsentMessage("Consent status could not be loaded. Check your API connection.")); },[token]);
   async function authenticate(e:FormEvent) {
     e.preventDefault(); setBusy(true); setError("");
     try {
