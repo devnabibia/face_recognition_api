@@ -2,6 +2,9 @@ package httpapi
 
 import (
 	"encoding/json"
+	"time"
+
+	"github.com/jackc/pgx/v5"
 	"net/http"
 
 	"golang.org/x/crypto/bcrypt"
@@ -46,10 +49,21 @@ func (s *Server) exportAccount(w http.ResponseWriter, r *http.Request) {
 	var granted bool; var purpose,version,grantedAt string
 	if err := s.db.QueryRow(r.Context(), `SELECT revoked_at IS NULL,purpose,consent_version,granted_at::text FROM biometric_consents WHERE user_id=$1`,id).Scan(&granted,&purpose,&version,&grantedAt); err == nil {
 		consent = map[string]any{"granted":granted,"purpose":purpose,"consent_version":version,"granted_at":grantedAt}
+	} else if err != pgx.ErrNoRows { fail(w,500,"could not export account"); return }
+	sessions, err := s.db.Query(r.Context(), `SELECT user_agent,ip_address,created_at::text,last_seen_at::text,expires_at::text,revoked_at::text FROM user_sessions WHERE user_id=$1 ORDER BY created_at DESC`,id)
+	if err != nil { fail(w,500,"could not export account"); return }
+	defer sessions.Close()
+	sessionHistory:=make([]map[string]any,0)
+	for sessions.Next() {
+		var agent,ip,created,lastSeen,expires string
+		var revoked *string
+		if err:=sessions.Scan(&agent,&ip,&created,&lastSeen,&expires,&revoked); err!=nil { fail(w,500,"could not export account"); return }
+		sessionHistory=append(sessionHistory,map[string]any{"user_agent":agent,"ip_address":ip,"created_at":created,"last_seen_at":lastSeen,"expires_at":expires,"revoked_at":revoked})
 	}
+	if err:=sessions.Err(); err!=nil { fail(w,500,"could not export account"); return }
 	w.Header().Set("Content-Disposition", `attachment; filename="smartbrain-account-export.json"`)
 	w.Header().Set("Content-Type","application/json; charset=utf-8")
-	_ = json.NewEncoder(w).Encode(map[string]any{"profile":profile,"recognition_history":events,"security_events":securityEvents,"biometric_consent":consent,"exported_at":profile.Joined})
+	_ = json.NewEncoder(w).Encode(map[string]any{"profile":profile,"recognition_history":events,"security_events":securityEvents,"sessions":sessionHistory,"biometric_consent":consent,"exported_at":time.Now().UTC().Format(time.RFC3339)})
 }
 
 // deleteAccount requires the current password and an explicit confirmation.
