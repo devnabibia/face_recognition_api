@@ -1,0 +1,3 @@
+CREATE TABLE IF NOT EXISTS biometric_consents (user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, purpose VARCHAR(80) NOT NULL, consent_version VARCHAR(40) NOT NULL, granted_at TIMESTAMPTZ NOT NULL, revoked_at TIMESTAMPTZ NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+CREATE TABLE IF NOT EXISTS biometric_consent_events (id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, action VARCHAR(20) NOT NULL CHECK (action IN ('granted','revoked')), purpose VARCHAR(80) NOT NULL, consent_version VARCHAR(40) NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+CREATE INDEX IF NOT EXISTS idx_biometric_consent_events_user_created ON biometric_consent_events(user_id, created_at DESC);
