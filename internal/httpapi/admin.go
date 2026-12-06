@@ -61,7 +61,7 @@ func (s *Server) securityEvents(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) adminUsers(w http.ResponseWriter, r *http.Request) {
 	if !s.isAdmin(r) { fail(w,http.StatusForbidden,"administrator access required"); return }
-	rows,err:=s.db.Query(r.Context(),"SELECT id,name,email,entries,joined FROM users ORDER BY joined DESC LIMIT 200")
+	rows,err:=s.db.Query(r.Context(),"SELECT id,name,email,entries,joined,status FROM users ORDER BY joined DESC LIMIT 200")
 	if err!=nil { fail(w,500,"could not load users"); return }
 	defer rows.Close()
 	users:=make([]adminUser,0)
