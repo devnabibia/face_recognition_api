@@ -44,8 +44,8 @@ export class SmartBrainClient {
   async profile(): Promise<UserProfile> {
     return this.request<UserProfile>("/api/v1/profile");
   }
-  async recognize(imageUrl: string): Promise<never> {
-    return this.request<never>("/api/v1/recognitions", { method: "POST", body: JSON.stringify({ image_url: imageUrl }) });
+  async recognize(imageUrl: string): Promise<RecognitionResponse> {
+    return this.request<RecognitionResponse>("/api/v1/recognitions", { method: "POST", body: JSON.stringify({ image_url: imageUrl }) });
   }
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const headers = new Headers(init.headers);
