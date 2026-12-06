@@ -86,7 +86,7 @@ func (s *Server) login(w http.ResponseWriter,r *http.Request) {
 	var accountStatus string
 	if err:=s.db.QueryRow(r.Context(),`SELECT status FROM users WHERE id=$1`,id).Scan(&accountStatus); err!=nil || accountStatus!="active" { fail(w,403,"this account is suspended"); return }
 	s.recordSecurityEvent(r,id,"auth.login.succeeded")
-	s.respondWithToken(w,id)
+	s.respondWithToken(w,r,id)
 }
 func (s *Server) respondWithToken(w http.ResponseWriter,r *http.Request,id int64) {
 	token,err:=auth.Issue(id,s.cfg.JWTSecret,24*time.Hour); if err!=nil { fail(w,500,"authentication is not configured"); return }
