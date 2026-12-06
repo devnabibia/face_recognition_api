@@ -43,8 +43,12 @@ The Compose setup initializes PostgreSQL using `migrations/001_init.sql`.
 | GET | `/api/v1/profile` | Bearer token | Get the current user's profile and role |
 | GET | `/api/v1/security/events` | Bearer token | Read the latest 50 account security events |
 | GET | `/api/v1/admin/users` | Admin bearer token | Read the latest 200 user accounts |
-| GET | `/api/v1/admin/security-events` | Admin bearer token | Read the latest 200 security events |\n| GET | `/api/v1/admin/metrics` | Admin bearer token | Aggregate account, analysis and security metrics |\n| PATCH | `/api/v1/admin/users/{id}/status` | Admin bearer token | Suspend or reactivate a standard account |\n| GET | `/api/v1/admin/export/users.csv` | Admin bearer token | Export account records as CSV |
-| GET | `/api/v1/recognitions` | Bearer token | Read the latest 50 recognition events for the signed-in user |\n| POST | `/api/v1/recognitions` | Bearer token | Detect faces in a public HTTPS image URL |
+| GET | `/api/v1/admin/security-events` | Admin bearer token | Read the latest 200 security events |
+| GET | `/api/v1/admin/metrics` | Admin bearer token | Aggregate account, analysis and security metrics |
+| PATCH | `/api/v1/admin/users/{id}/status` | Admin bearer token | Suspend or reactivate a standard account |
+| GET | `/api/v1/admin/export/users.csv` | Admin bearer token | Export account records as CSV |
+| GET | `/api/v1/recognitions` | Bearer token | Read the latest 50 recognition events for the signed-in user |
+| POST | `/api/v1/recognitions` | Bearer token | Detect faces in a public HTTPS image URL |
 
 Passwords must be 8–72 characters. Password hashes are never returned. Access tokens expire after 24 hours.
 
