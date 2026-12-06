@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -32,4 +31,3 @@ func Verify(token, secret string) (Claims, error) {
 	return claims, nil
 }
 func sign(body, secret string) string { mac:=hmac.New(sha256.New, []byte(secret)); mac.Write([]byte(body)); return base64.RawURLEncoding.EncodeToString(mac.Sum(nil)) }
-var _ = strconv.IntSize
