@@ -1,0 +1,64 @@
+package httpapi
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/devnabibia/face_recognition_api/internal/config"
+	"github.com/devnabibia/face_recognition_api/internal/database"
+)
+
+func TestAccountSessionsAndPrivacyIntegration(t *testing.T) {
+	dsn:=os.Getenv("TEST_DATABASE_URL")
+	if dsn=="" { t.Skip("TEST_DATABASE_URL is not configured") }
+	db,err:=database.Connect(t.Context(),dsn)
+	if err!=nil { t.Fatalf("connect test database: %v",err) }
+	defer db.Close()
+
+	handler:=New(config.Config{JWTSecret:"integration-test-secret-at-least-32-chars",AllowedOrigins:"http://localhost:5173",RecognitionURL:"http://127.0.0.1:1"},db)
+	newAccount:=func(label string)(string,string) {
+		t.Helper()
+		email:=fmt.Sprintf("smartbrain-%s-%d@example.test",label,time.Now().UnixNano())
+		body,_:=json.Marshal(map[string]string{"name":"Integration User","email":email,"password":"StrongTestPassword123"})
+		rec:=httptest.NewRecorder()
+		handler.ServeHTTP(rec,httptest.NewRequest(http.MethodPost,"/api/v1/auth/register",bytes.NewReader(body)))
+		if rec.Code!=http.StatusOK { t.Fatalf("register returned %d: %s",rec.Code,rec.Body.String()) }
+		var response struct{Token string `json:"token"`}
+		if err:=json.Unmarshal(rec.Body.Bytes(),&response);err!=nil||response.Token=="" { t.Fatalf("registration did not return token: %v",err) }
+		return email,response.Token
+	}
+	call:=func(method,path,token string,body []byte)*httptest.ResponseRecorder {
+		t.Helper()
+		req:=httptest.NewRequest(method,path,bytes.NewReader(body))
+		req.Header.Set("Authorization","Bearer "+token)
+		if body!=nil { req.Header.Set("Content-Type","application/json") }
+		rec:=httptest.NewRecorder();handler.ServeHTTP(rec,req);return rec
+	}
+
+	email,token:=newAccount("sessions")
+	defer db.Exec(t.Context(),"DELETE FROM users WHERE email=$1",email)
+	list:=call(http.MethodGet,"/api/v1/sessions",token,nil)
+	if list.Code!=http.StatusOK { t.Fatalf("list sessions returned %d: %s",list.Code,list.Body.String()) }
+	var sessions struct{Sessions []sessionView `json:"sessions"`}
+	if err:=json.Unmarshal(list.Body.Bytes(),&sessions);err!=nil||len(sessions.Sessions)!=1||!sessions.Sessions[0].Current { t.Fatalf("unexpected session listing: %s (%v)",list.Body.String(),err) }
+	revoke:=call(http.MethodDelete,fmt.Sprintf("/api/v1/sessions/%d",sessions.Sessions[0].ID),token,nil)
+	if revoke.Code!=http.StatusOK { t.Fatalf("revoke session returned %d: %s",revoke.Code,revoke.Body.String()) }
+	profile:=call(http.MethodGet,"/api/v1/profile",token,nil)
+	if profile.Code!=http.StatusUnauthorized { t.Fatalf("revoked token still accessed profile: %d",profile.Code) }
+
+	deleteEmail,deleteToken:=newAccount("deletion")
+	export:=call(http.MethodGet,"/api/v1/account/export",deleteToken,nil)
+	if export.Code!=http.StatusOK { t.Fatalf("account export returned %d: %s",export.Code,export.Body.String()) }
+	deleteBody,_:=json.Marshal(map[string]string{"password":"StrongTestPassword123","confirmation":"DELETE MY ACCOUNT"})
+	deleted:=call(http.MethodDelete,"/api/v1/account",deleteToken,deleteBody)
+	if deleted.Code!=http.StatusNoContent { t.Fatalf("account deletion returned %d: %s",deleted.Code,deleted.Body.String()) }
+	var exists bool
+	if err:=db.QueryRow(t.Context(),"SELECT EXISTS(SELECT 1 FROM users WHERE email=$1)",deleteEmail).Scan(&exists);err!=nil { t.Fatal(err) }
+	if exists { t.Fatal("account still exists after deletion") }
+}
