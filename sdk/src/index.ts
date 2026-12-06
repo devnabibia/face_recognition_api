@@ -21,7 +21,7 @@ export interface RecognitionResponse {
   faces_detected: number;
   faces: RecognitionFace[];
 }
-export interface ClientOptions {
+export interface RecognitionEvent { id: number; provider: string; status: string; created_at: string; }\nexport interface RecognitionHistory { events: RecognitionEvent[]; }\nexport interface ClientOptions {
   baseUrl: string;
   token?: string;
 }
@@ -40,7 +40,7 @@ export class SmartBrainClient {
     return result;
   }
   async profile(): Promise<UserProfile> { return this.request<UserProfile>("/api/v1/profile"); }
-  async recognize(imageUrl: string): Promise<RecognitionResponse> {
+  async history(): Promise<RecognitionHistory> { return this.request<RecognitionHistory>("/api/v1/recognitions"); }\n  async recognize(imageUrl: string): Promise<RecognitionResponse> {
     return this.request<RecognitionResponse>("/api/v1/recognitions", { method: "POST", body: JSON.stringify({ image_url: imageUrl }) });
   }
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
