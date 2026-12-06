@@ -1,7 +1,11 @@
 package httpapi
 
 import (
-	"encoding/json"\n\t"context"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -24,6 +28,9 @@ func New(cfg config.Config, db *pgxpool.Pool) http.Handler {
 	s.mux.HandleFunc("POST /api/v1/auth/login",s.login)
 	s.mux.Handle("GET /api/v1/profile",s.requireAuth(http.HandlerFunc(s.profile)))
 	s.mux.Handle("GET /api/v1/account/export",s.requireAuth(http.HandlerFunc(s.exportAccount)))
+	s.mux.Handle("GET /api/v1/sessions",s.requireAuth(http.HandlerFunc(s.listSessions)))
+	s.mux.Handle("DELETE /api/v1/sessions/{id}",s.requireAuth(http.HandlerFunc(s.revokeSession)))
+	s.mux.Handle("POST /api/v1/auth/logout",s.requireAuth(http.HandlerFunc(s.logout)))
 	s.mux.Handle("DELETE /api/v1/account",s.requireAuth(http.HandlerFunc(s.deleteAccount)))
 	s.mux.Handle("PATCH /api/v1/profile",s.requireAuth(http.HandlerFunc(s.updateProfile)))
 	s.mux.Handle("GET /api/v1/security/events",s.requireAuth(http.HandlerFunc(s.securityEvents)))
@@ -68,7 +75,7 @@ func (s *Server) register(w http.ResponseWriter,r *http.Request) {
 	_,err=tx.Exec(r.Context(),`INSERT INTO login(email,password_hash) VALUES($1,$2)`,in.Email,string(hash)); if err!=nil { fail(w,500,"could not create account"); return }
 	if err=tx.Commit(r.Context()); err!=nil { fail(w,500,"could not create account"); return }
 	s.recordSecurityEvent(r,id,"account.registered")
-	s.respondWithToken(w,id)
+	s.respondWithToken(w,r,id)
 }
 func (s *Server) login(w http.ResponseWriter,r *http.Request) {
 	var in credentials; if err:=decode(w,r,&in); err!=nil { fail(w,400,"invalid request body"); return }
@@ -81,17 +88,26 @@ func (s *Server) login(w http.ResponseWriter,r *http.Request) {
 	s.recordSecurityEvent(r,id,"auth.login.succeeded")
 	s.respondWithToken(w,id)
 }
-func (s *Server) respondWithToken(w http.ResponseWriter,id int64) {
+func (s *Server) respondWithToken(w http.ResponseWriter,r *http.Request,id int64) {
 	token,err:=auth.Issue(id,s.cfg.JWTSecret,24*time.Hour); if err!=nil { fail(w,500,"authentication is not configured"); return }
-	writeJSON(w,200,map[string]any{"token":token,"token_type":"Bearer","expires_in":86400})
+	hash:=sha256.Sum256([]byte(token))
+	host,_,err:=net.SplitHostPort(r.RemoteAddr); if err!=nil { host=r.RemoteAddr }
+	var sessionID int64
+	err=s.db.QueryRow(r.Context(),`INSERT INTO user_sessions(user_id,token_hash,user_agent,ip_address,expires_at,last_seen_at) VALUES($1,$2,$3,$4,NOW()+INTERVAL '24 hours',NOW()) RETURNING id`,id,hex.EncodeToString(hash[:]),r.UserAgent(),host).Scan(&sessionID)
+	if err!=nil { fail(w,500,"could not create secure session"); return }
+	writeJSON(w,200,map[string]any{"token":token,"token_type":"Bearer","expires_in":86400,"session_id":sessionID})
 }
 func (s *Server) requireAuth(next http.Handler) http.Handler { return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request) {
 	header:=strings.TrimSpace(r.Header.Get("Authorization")); parts:=strings.SplitN(header," ",2)
 	if len(parts)!=2 || !strings.EqualFold(parts[0],"Bearer") { fail(w,401,"authentication required"); return }
 	claims,err:=auth.Verify(parts[1],s.cfg.JWTSecret); if err!=nil { fail(w,401,"invalid or expired token"); return }
 	var status string
-	if err:=s.db.QueryRow(r.Context(),`SELECT status FROM users WHERE id=$1`,claims.UserID).Scan(&status); err!=nil || status!="active" { fail(w,401,"account is unavailable; sign in again"); return }
-	next.ServeHTTP(w,r.WithContext(contextWithUser(r,claims.UserID)))
+	hash:=sha256.Sum256([]byte(parts[1]))
+	var sessionID int64
+	err=s.db.QueryRow(r.Context(),`SELECT s.id,u.status FROM user_sessions s JOIN users u ON u.id=s.user_id WHERE s.user_id=$1 AND s.token_hash=$2 AND s.revoked_at IS NULL AND s.expires_at>NOW()`,claims.UserID,hex.EncodeToString(hash[:])).Scan(&sessionID,&status)
+	if err!=nil || status!="active" { fail(w,401,"session expired or revoked; sign in again"); return }
+	_,_=s.db.Exec(r.Context(),`UPDATE user_sessions SET last_seen_at=NOW() WHERE id=$1`,sessionID)
+	next.ServeHTTP(w,r.WithContext(contextWithSession(r,claims.UserID,sessionID,hex.EncodeToString(hash[:]))))
 }) }
 func (s *Server) updateProfile(w http.ResponseWriter,r *http.Request) {
 	var in struct { Name string `json:"name"` }
