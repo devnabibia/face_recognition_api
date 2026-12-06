@@ -41,6 +41,8 @@ The Compose setup initializes PostgreSQL using `migrations/001_init.sql`.
 | POST | `/api/v1/auth/register` | Public | Create an account |
 | POST | `/api/v1/auth/login` | Public | Sign in |
 | GET | `/api/v1/profile` | Bearer token | Get the current user's profile and role |
+| GET | `/api/v1/account/export` | Bearer token | Export the signed-in user's profile, analysis history, security events and current consent state as JSON |
+| DELETE | `/api/v1/account` | Bearer token + current password | Permanently delete the signed-in account and related rows after confirmation |
 | PATCH | `/api/v1/profile` | Bearer token | Update the current user's display name |
 | GET | `/api/v1/security/events` | Bearer token | Read the latest 50 account security events |
 | GET | `/api/v1/admin/users` | Admin bearer token | Read the latest 200 user accounts |
@@ -122,3 +124,19 @@ The web app includes a compact in-app activity notification panel, searchable an
 ## Workspace polish
 
 The analysis screen previews a supplied HTTPS image before submission, reports its pixel dimensions and warns when the preview is low resolution. Users must confirm they have permission and a lawful basis before submitting. This is a basic client-side quality hint, not a blur, lighting, authenticity or liveness assessment. Activity history can be exported as CSV, and a first-time onboarding note explains the workflow. Settings describes current-browser sign-out; listing and remotely revoking sessions across devices is not implemented. Camera capture/upload is also not implemented because the API currently accepts public HTTPS image URLs only.
+
+
+## Account privacy controls
+
+- **Data export:** signed-in users can download a JSON export of their profile, recognition history, security events and current biometric-consent state from Settings.
+- **Account deletion:** signed-in users must provide their current password and type `DELETE MY ACCOUNT`. Related account rows are removed through database foreign-key cascades. This action is irreversible.
+- Exports intentionally exclude password hashes, authentication tokens and other users' information.
+- **Session limitation:** access tokens are currently stateless and expire after 24 hours. Cross-device session listing and remote revocation are not yet implemented; signing out removes only the current browser's stored token.
+
+## Operational health
+
+The Go API's `GET /health` endpoint checks PostgreSQL and probes the configured Python worker's `/health` endpoint with a short timeout. The response reports detector status separately, so an unavailable detector is visible without making the API health check hang.
+
+## Verification scope
+
+GitHub Actions runs Go tests and vet, TypeScript SDK typechecking/build, and the Vite production build on pull requests and pushes to `main`. Automated browser end-to-end coverage and a full production biometric validation suite remain follow-up work.
