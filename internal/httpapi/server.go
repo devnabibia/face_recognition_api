@@ -29,7 +29,7 @@ func (s *Server) health(w http.ResponseWriter,r *http.Request) { if err:=s.db.Pi
 func decode(r *http.Request,dst any) error { dec:=json.NewDecoder(http.MaxBytesReader(nil,r.Body,2<<20)); dec.DisallowUnknownFields(); return dec.Decode(dst) }
 func (s *Server) register(w http.ResponseWriter,r *http.Request) {
 	var in credentials
-	if err:=decode(r,&in); err!=nil { fail(w,400,"invalid request body"); return }
+	if err:=decode(w,r,&in); err!=nil { fail(w,400,"invalid request body"); return }
 	in.Name=strings.TrimSpace(in.Name); in.Email=strings.ToLower(strings.TrimSpace(in.Email))
 	if len(in.Name)<2 || len(in.Name)>80 || !strings.Contains(in.Email,"@") || len(in.Email)>254 || len(in.Password)<8 || len(in.Password)>72 { fail(w,400,"provide a valid name, email and password (8–72 characters)"); return }
 	hash,err:=bcrypt.GenerateFromPassword([]byte(in.Password),bcrypt.DefaultCost); if err!=nil { fail(w,500,"could not secure password"); return }
