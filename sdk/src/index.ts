@@ -35,14 +35,10 @@ export class SmartBrainClient {
     return this.request<never>("/api/v1/recognitions", { method: "POST", body: JSON.stringify({ image_url: imageUrl }) });
   }
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
-    const response = await fetch(new URL(path, this.options.baseUrl), {
-      ...init,
-      headers: {
-        "Content-Type": "application/json",
-        ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
-        ...init.headers,
-      },
-    });
+    const headers = new Headers(init.headers);
+    headers.set("Content-Type", "application/json");
+    if (this.token) headers.set("Authorization", `Bearer ${this.token}`);
+    const response = await fetch(new URL(path, this.options.baseUrl), { ...init, headers });
     const payload: unknown = await response.json().catch(() => ({}));
     if (!response.ok) {
       const message = typeof payload === "object" && payload !== null && "error" in payload
