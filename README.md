@@ -41,6 +41,11 @@ The Compose setup initializes PostgreSQL using `migrations/001_init.sql`.
 | POST | `/api/v1/auth/register` | Public | Create an account |
 | POST | `/api/v1/auth/login` | Public | Sign in |
 | GET | `/api/v1/profile` | Bearer token | Get the current user's profile and role |
+| GET | `/api/v1/account/export` | Bearer token | Export the signed-in user's profile, analysis history, security events and current consent state as JSON |
+| GET | `/api/v1/sessions` | Bearer token | List the signed-in user's active device sessions |
+| DELETE | `/api/v1/sessions/{id}` | Bearer token | Revoke one of the signed-in user's sessions |
+| POST | `/api/v1/auth/logout` | Bearer token | Revoke the current session immediately |
+| DELETE | `/api/v1/account` | Bearer token + current password | Permanently delete the signed-in account and related rows after confirmation |
 | PATCH | `/api/v1/profile` | Bearer token | Update the current user's display name |
 | GET | `/api/v1/security/events` | Bearer token | Read the latest 50 account security events |
 | GET | `/api/v1/admin/users` | Admin bearer token | Read the latest 200 user accounts |
@@ -83,7 +88,7 @@ Before any biometric matching is added, the project needs a documented lawful ba
 - Set exact frontend origins in `ALLOWED_ORIGINS` and comma-separated administrator emails in `ADMIN_EMAILS`.
 - Put the API behind HTTPS and enforce request/image limits at ingress.
 - Authentication endpoints are protected by a per-process IP rate limiter (10 attempts/minute); use an edge/WAF or shared rate-limit store for multi-instance deployments.
-- Security headers are applied to API responses. The API records successful registration, failed sign-in attempts for known accounts, repeated-failure alerts and administrator account-status changes. The admin dashboard exposes aggregate metrics, CSV export, and suspend/reactivate controls for standard accounts. Administrator accounts cannot be suspended through this endpoint. Account status is checked on authenticated API requests, so suspending an account also blocks its existing bearer token. Failed sign-in events are scoped to known accounts; unknown emails receive the same generic authentication error to reduce account enumeration. No raw IP addresses are stored by this feature. The in-memory rate limiter is per instance: use an edge/WAF or shared rate-limit store for multi-instance deployments.
+- Security headers are applied to API responses. The API records successful registration, failed sign-in attempts for known accounts, repeated-failure alerts, session revocations and administrator account-status changes. The admin dashboard exposes aggregate metrics, CSV export, and suspend/reactivate controls for standard accounts. Administrator accounts cannot be suspended through this endpoint. Account status is checked on authenticated API requests, so suspending an account also blocks its existing bearer token. Failed sign-in events are scoped to known accounts; unknown emails receive the same generic authentication error to reduce account enumeration. Device-session records store the connecting IP address and user-agent so account owners can review signed-in devices. The in-memory rate limiter is per instance: use an edge/WAF or shared rate-limit store for multi-instance deployments.
 
 
 ## Administration and monitoring
@@ -121,4 +126,27 @@ The web app includes a compact in-app activity notification panel, searchable an
 
 ## Workspace polish
 
-The analysis screen previews a supplied HTTPS image before submission, reports its pixel dimensions and warns when the preview is low resolution. Users must confirm they have permission and a lawful basis before submitting. This is a basic client-side quality hint, not a blur, lighting, authenticity or liveness assessment. Activity history can be exported as CSV, and a first-time onboarding note explains the workflow. Settings describes current-browser sign-out; listing and remotely revoking sessions across devices is not implemented. Camera capture/upload is also not implemented because the API currently accepts public HTTPS image URLs only.
+The analysis screen previews a supplied HTTPS image before submission, reports its pixel dimensions and warns when the preview is low resolution. Users must confirm they have permission and a lawful basis before submitting. This is a basic client-side quality hint, not a blur, lighting, authenticity or liveness assessment. Activity history can be exported as CSV, and a first-time onboarding note explains the workflow. Settings includes active device-session listing, per-device revocation and current-device sign-out. Session records are server-side and revocation invalidates the token. Camera capture/upload is also not implemented because the API currently accepts public HTTPS image URLs only.
+
+
+## Account privacy controls
+
+- **Data export:** signed-in users can download a JSON export of their profile, recognition history, security events and current biometric-consent state from Settings.
+- **Account deletion:** signed-in users must provide their current password and type `DELETE MY ACCOUNT`. Related account rows are removed through database foreign-key cascades. This action is irreversible.
+- Exports intentionally exclude password hashes, authentication tokens and other users' information.
+- **Session management:** access tokens expire after 24 hours and are tied to persistent server-side session records. Users can list and revoke active sessions from Settings.
+
+## Operational health
+
+The Go API's `GET /health` endpoint checks PostgreSQL and probes the configured Python worker's `/health` endpoint with a short timeout. The response reports detector status separately, so an unavailable detector is visible without making the API health check hang.
+
+## Verification scope
+
+GitHub Actions runs Go tests and vet, TypeScript SDK typechecking/build, and the Vite production build on pull requests and pushes to `main`. Automated browser end-to-end coverage and a full production biometric validation suite remain follow-up work.
+
+
+## Device sessions and privacy endpoints
+
+Every successful registration or login creates a database-backed session. Authenticated requests validate that the session is still active, so revoking a session blocks its bearer token immediately. Users can list active sessions, inspect browser/user-agent and IP details, revoke another device, or sign out the current device. Session records are deleted with the account. Personal data export includes session history but never includes raw bearer tokens or token hashes.
+
+The `user_sessions` table is created automatically by the API on startup and is also defined in `migrations/004_user_sessions.sql` for migration tooling. Session expiry is 24 hours. Expired records may be retained for audit/export until account deletion; they are excluded from the active-session list.
