@@ -41,7 +41,7 @@ The Compose setup initializes PostgreSQL using `migrations/001_init.sql`.
 | POST | `/api/v1/auth/register` | Public | Create an account |
 | POST | `/api/v1/auth/login` | Public | Sign in |
 | GET | `/api/v1/profile` | Bearer token | Get the current user's profile |
-| POST | `/api/v1/recognitions` | Bearer token | Detect faces in a public HTTPS image URL |
+| GET | `/api/v1/recognitions` | Bearer token | Read the latest 50 recognition events for the signed-in user |\n| POST | `/api/v1/recognitions` | Bearer token | Detect faces in a public HTTPS image URL |
 
 Passwords must be 8–72 characters. Password hashes are never returned. Access tokens expire after 24 hours.
 
