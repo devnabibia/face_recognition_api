@@ -18,7 +18,7 @@ import (
 func TestAccountSessionsAndPrivacyIntegration(t *testing.T) {
 	dsn:=os.Getenv("TEST_DATABASE_URL")
 	if dsn=="" { t.Skip("TEST_DATABASE_URL is not configured") }
-	db,err:=database.Connect(t.Context(),dsn)
+	db,err:=database.Connect(context.Background(),dsn)
 	if err!=nil { t.Fatalf("connect test database: %v",err) }
 	defer db.Close()
 
@@ -43,7 +43,7 @@ func TestAccountSessionsAndPrivacyIntegration(t *testing.T) {
 	}
 
 	email,token:=newAccount("sessions")
-	defer db.Exec(t.Context(),"DELETE FROM users WHERE email=$1",email)
+	defer db.Exec(context.Background(),"DELETE FROM users WHERE email=$1",email)
 	list:=call(http.MethodGet,"/api/v1/sessions",token,nil)
 	if list.Code!=http.StatusOK { t.Fatalf("list sessions returned %d: %s",list.Code,list.Body.String()) }
 	var sessions struct{Sessions []sessionView `json:"sessions"`}
@@ -60,6 +60,6 @@ func TestAccountSessionsAndPrivacyIntegration(t *testing.T) {
 	deleted:=call(http.MethodDelete,"/api/v1/account",deleteToken,deleteBody)
 	if deleted.Code!=http.StatusNoContent { t.Fatalf("account deletion returned %d: %s",deleted.Code,deleted.Body.String()) }
 	var exists bool
-	if err:=db.QueryRow(t.Context(),"SELECT EXISTS(SELECT 1 FROM users WHERE email=$1)",deleteEmail).Scan(&exists);err!=nil { t.Fatal(err) }
+	if err:=db.QueryRow(context.Background(),"SELECT EXISTS(SELECT 1 FROM users WHERE email=$1)",deleteEmail).Scan(&exists);err!=nil { t.Fatal(err) }
 	if exists { t.Fatal("account still exists after deletion") }
 }
