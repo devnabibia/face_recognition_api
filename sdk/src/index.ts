@@ -32,7 +32,9 @@ export class SmartBrainClient {
   setToken(token?: string): void { this.token = token; }
 
   async register(input: { name: string; email: string; password: string }): Promise<AuthResponse> {
-    return this.request<AuthResponse>("/api/v1/auth/register", { method: "POST", body: JSON.stringify(input) });
+    const result = await this.request<AuthResponse>("/api/v1/auth/register", { method: "POST", body: JSON.stringify(input) });
+    this.token = result.token;
+    return result;
   }
   async login(input: { email: string; password: string }): Promise<AuthResponse> {
     const result = await this.request<AuthResponse>("/api/v1/auth/login", { method: "POST", body: JSON.stringify(input) });
