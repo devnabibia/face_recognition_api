@@ -28,7 +28,7 @@ func New(cfg config.Config, db *pgxpool.Pool) http.Handler {
 	s.mux.Handle("DELETE /api/v1/biometric-consent",s.requireAuth(http.HandlerFunc(s.revokeBiometricConsent)))
 	s.mux.Handle("GET /api/v1/recognitions",s.requireAuth(http.HandlerFunc(s.history)))
 	s.mux.Handle("POST /api/v1/recognitions",s.requireAuth(http.HandlerFunc(s.recognize)))
-	return s.cors(s.mux)
+	return securityHeaders(authRateLimit(s.cors(s.mux)))
 }
 func (s *Server) health(w http.ResponseWriter,r *http.Request) { if err:=s.db.Ping(r.Context()); err!=nil { fail(w,503,"database unavailable"); return }; writeJSON(w,200,map[string]string{"status":"ok","service":"smartbrain-api"}) }
 func decode(w http.ResponseWriter,r *http.Request,dst any) error { dec:=json.NewDecoder(http.MaxBytesReader(w,r.Body,2<<20)); dec.DisallowUnknownFields(); return dec.Decode(dst) }
