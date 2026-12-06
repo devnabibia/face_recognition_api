@@ -23,6 +23,7 @@ func New(cfg config.Config, db *pgxpool.Pool) http.Handler {
 	s.mux.HandleFunc("POST /api/v1/auth/register",s.register)
 	s.mux.HandleFunc("POST /api/v1/auth/login",s.login)
 	s.mux.Handle("GET /api/v1/profile",s.requireAuth(http.HandlerFunc(s.profile)))
+	s.mux.Handle("GET /api/v1/recognitions",s.requireAuth(http.HandlerFunc(s.history)))
 	s.mux.Handle("POST /api/v1/recognitions",s.requireAuth(http.HandlerFunc(s.recognize)))
 	return s.cors(s.mux)
 }
@@ -64,6 +65,25 @@ func (s *Server) profile(w http.ResponseWriter,r *http.Request) {
 	id:=userID(r); var u user
 	err:=s.db.QueryRow(r.Context(),`SELECT id,name,email,entries,joined FROM users WHERE id=$1`,id).Scan(&u.ID,&u.Name,&u.Email,&u.Entries,&u.Joined)
 	if err!=nil { fail(w,404,"user not found"); return }; writeJSON(w,200,u)
+}
+type recognitionEvent struct {
+ ID int64 `json:"id"`
+ Provider string `json:"provider"`
+ Status string `json:"status"`
+ CreatedAt time.Time `json:"created_at"`
+}
+func (s *Server) history(w http.ResponseWriter, r *http.Request) {
+ rows, err := s.db.Query(r.Context(), `SELECT id, provider, status, created_at FROM recognition_events WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50`, userID(r))
+ if err != nil { fail(w, 500, "could not load recognition history"); return }
+ defer rows.Close()
+ events := make([]recognitionEvent, 0)
+ for rows.Next() {
+  var event recognitionEvent
+  if err := rows.Scan(&event.ID, &event.Provider, &event.Status, &event.CreatedAt); err != nil { fail(w, 500, "could not load recognition history"); return }
+  events = append(events, event)
+ }
+ if err := rows.Err(); err != nil { fail(w, 500, "could not load recognition history"); return }
+ writeJSON(w, 200, map[string]any{"events": events})
 }
 func (s *Server) recognize(w http.ResponseWriter, r *http.Request) {
 	var in struct {
