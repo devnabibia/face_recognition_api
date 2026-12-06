@@ -10,6 +10,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"github.com/devnabibia/face_recognition_api/internal/auth"
 	"github.com/devnabibia/face_recognition_api/internal/config"
+	"github.com/devnabibia/face_recognition_api/internal/recognition"
 )
 
 type Server struct { cfg config.Config; db *pgxpool.Pool; mux *http.ServeMux }
@@ -64,13 +65,54 @@ func (s *Server) profile(w http.ResponseWriter,r *http.Request) {
 	err:=s.db.QueryRow(r.Context(),`SELECT id,name,email,entries,joined FROM users WHERE id=$1`,id).Scan(&u.ID,&u.Name,&u.Email,&u.Entries,&u.Joined)
 	if err!=nil { fail(w,404,"user not found"); return }; writeJSON(w,200,u)
 }
-func (s *Server) recognize(w http.ResponseWriter,r *http.Request) {
-	var in struct { ImageURL string `json:"image_url"` }
-	if err:=decode(w,r,&in); err!=nil || in.ImageURL=="" { fail(w,400,"image_url is required"); return }
-	if !strings.HasPrefix(in.ImageURL,"https://") { fail(w,400,"image_url must use HTTPS"); return }
-	if s.cfg.RecognitionURL=="" || s.cfg.RecognitionAPIKey=="" { fail(w,503,"face recognition provider is not configured"); return }
-	// Provider-specific recognition is deliberately isolated until a provider contract is selected.
-	fail(w,501,"recognition provider adapter is not implemented")
+func (s *Server) recognize(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		ImageURL string `json:"image_url"`
+	}
+	if err := decode(w, r, &in); err != nil || strings.TrimSpace(in.ImageURL) == "" {
+		fail(w, 400, "image_url is required")
+		return
+	}
+	client, err := recognition.New(s.cfg.RecognitionURL, s.cfg.RecognitionAPIKey)
+	if err != nil {
+		fail(w, 503, "Clarifai face-recognition provider is not configured")
+		return
+	}
+	result, err := client.Analyze(r.Context(), strings.TrimSpace(in.ImageURL))
+	if err != nil {
+		if strings.Contains(err.Error(), "image_url") || strings.Contains(err.Error(), "private image") {
+			fail(w, 400, err.Error())
+			return
+		}
+		fail(w, 502, "face-recognition provider request failed")
+		return
+	}
+
+	tx, err := s.db.Begin(r.Context())
+	if err != nil {
+		fail(w, 500, "could not save recognition result")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	if _, err = tx.Exec(r.Context(),
+		`INSERT INTO recognition_events(user_id, provider, status) VALUES($1, 'clarifai', 'completed')`,
+		userID(r)); err != nil {
+		fail(w, 500, "could not save recognition result")
+		return
+	}
+	if _, err = tx.Exec(r.Context(), `UPDATE users SET entries = entries + 1 WHERE id = $1`, userID(r)); err != nil {
+		fail(w, 500, "could not update recognition count")
+		return
+	}
+	if err = tx.Commit(r.Context()); err != nil {
+		fail(w, 500, "could not save recognition result")
+		return
+	}
+	writeJSON(w, 200, map[string]any{
+		"provider":       "clarifai",
+		"faces_detected": len(result.Faces),
+		"faces":          result.Faces,
+	})
 }
 func (s *Server) cors(next http.Handler) http.Handler { allowed:=map[string]bool{}; for _,v:=range strings.Split(s.cfg.AllowedOrigins,","){ allowed[strings.TrimSpace(v)]=true }; return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request) {
 	origin:=r.Header.Get("Origin"); if allowed[origin] { w.Header().Set("Access-Control-Allow-Origin",origin); w.Header().Set("Vary","Origin") }
