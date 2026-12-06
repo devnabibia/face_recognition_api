@@ -14,7 +14,7 @@ import (
 )
 
 type Server struct { cfg config.Config; db *pgxpool.Pool; mux *http.ServeMux }
-type user struct { ID int64 `json:"id"`; Name string `json:"name"`; Email string `json:"email"`; Entries int `json:"entries"`; Joined time.Time `json:"joined"`; Role string `json:"role"` }
+type user struct { ID int64 `json:"id"`; Name string `json:"name"`; Email string `json:"email"`; Entries int `json:"entries"`; Joined time.Time `json:"joined"`; Role string `json:"role"`; Status string `json:"status"` }
 type credentials struct { Name string `json:"name"`; Email string `json:"email"`; Password string `json:"password"` }
 
 func New(cfg config.Config, db *pgxpool.Pool) http.Handler {
@@ -26,6 +26,9 @@ func New(cfg config.Config, db *pgxpool.Pool) http.Handler {
 	s.mux.Handle("GET /api/v1/security/events",s.requireAuth(http.HandlerFunc(s.securityEvents)))
 	s.mux.Handle("GET /api/v1/admin/users",s.requireAuth(http.HandlerFunc(s.adminUsers)))
 	s.mux.Handle("GET /api/v1/admin/security-events",s.requireAuth(http.HandlerFunc(s.adminSecurityEvents)))
+	s.mux.Handle("GET /api/v1/admin/metrics",s.requireAuth(http.HandlerFunc(s.adminMetrics)))
+	s.mux.Handle("GET /api/v1/admin/export/users.csv",s.requireAuth(http.HandlerFunc(s.exportAdminUsers)))
+	s.mux.Handle("PATCH /api/v1/admin/users/{id}/status",s.requireAuth(http.HandlerFunc(s.updateUserStatus)))
 	s.mux.Handle("GET /api/v1/biometric-consent",s.requireAuth(http.HandlerFunc(s.getBiometricConsent)))
 	s.mux.Handle("PUT /api/v1/biometric-consent",s.requireAuth(http.HandlerFunc(s.grantBiometricConsent)))
 	s.mux.Handle("DELETE /api/v1/biometric-consent",s.requireAuth(http.HandlerFunc(s.revokeBiometricConsent)))
@@ -55,7 +58,9 @@ func (s *Server) login(w http.ResponseWriter,r *http.Request) {
 	email:=strings.ToLower(strings.TrimSpace(in.Email)); if email=="" || in.Password=="" { fail(w,400,"email and password are required"); return }
 	var id int64; var hash string
 	err:=s.db.QueryRow(r.Context(),`SELECT u.id,l.password_hash FROM users u JOIN login l ON l.email=u.email WHERE u.email=$1`,email).Scan(&id,&hash)
-	if err!=nil || bcrypt.CompareHashAndPassword([]byte(hash),[]byte(in.Password))!=nil { fail(w,401,"invalid email or password"); return }
+	if err!=nil || bcrypt.CompareHashAndPassword([]byte(hash),[]byte(in.Password))!=nil { s.recordFailedLogin(r,email); fail(w,401,"invalid email or password"); return }
+	var accountStatus string
+	if err:=s.db.QueryRow(r.Context(),`SELECT status FROM users WHERE id=$1`,id).Scan(&accountStatus); err!=nil || accountStatus!="active" { fail(w,403,"this account is suspended"); return }
 	s.recordSecurityEvent(r,id,"auth.login.succeeded")
 	s.respondWithToken(w,id)
 }
@@ -67,11 +72,13 @@ func (s *Server) requireAuth(next http.Handler) http.Handler { return http.Handl
 	header:=strings.TrimSpace(r.Header.Get("Authorization")); parts:=strings.SplitN(header," ",2)
 	if len(parts)!=2 || !strings.EqualFold(parts[0],"Bearer") { fail(w,401,"authentication required"); return }
 	claims,err:=auth.Verify(parts[1],s.cfg.JWTSecret); if err!=nil { fail(w,401,"invalid or expired token"); return }
+	var status string
+	if err:=s.db.QueryRow(r.Context(),`SELECT status FROM users WHERE id=$1`,claims.UserID).Scan(&status); err!=nil || status!="active" { fail(w,401,"account is unavailable; sign in again"); return }
 	next.ServeHTTP(w,r.WithContext(contextWithUser(r,claims.UserID)))
 }) }
 func (s *Server) profile(w http.ResponseWriter,r *http.Request) {
 	id:=userID(r); var u user
-	err:=s.db.QueryRow(r.Context(),`SELECT id,name,email,entries,joined FROM users WHERE id=$1`,id).Scan(&u.ID,&u.Name,&u.Email,&u.Entries,&u.Joined)
+	err:=s.db.QueryRow(r.Context(),`SELECT id,name,email,entries,joined,status FROM users WHERE id=$1`,id).Scan(&u.ID,&u.Name,&u.Email,&u.Entries,&u.Joined,&u.Status)
 	if err!=nil { fail(w,404,"user not found"); return }; if s.isAdminEmail(u.Email) { u.Role="admin" } else { u.Role="user" }; writeJSON(w,200,u)
 }
 type recognitionEvent struct {
@@ -144,6 +151,6 @@ func (s *Server) recognize(w http.ResponseWriter, r *http.Request) {
 }
 func (s *Server) cors(next http.Handler) http.Handler { allowed:=map[string]bool{}; for _,v:=range strings.Split(s.cfg.AllowedOrigins,","){ allowed[strings.TrimSpace(v)]=true }; return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request) {
 	origin:=r.Header.Get("Origin"); if allowed[origin] { w.Header().Set("Access-Control-Allow-Origin",origin); w.Header().Set("Vary","Origin") }
-	w.Header().Set("Access-Control-Allow-Headers","Authorization, Content-Type"); w.Header().Set("Access-Control-Allow-Methods","GET, POST, PUT, DELETE, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers","Authorization, Content-Type"); w.Header().Set("Access-Control-Allow-Methods","GET, POST, PUT, PATCH, DELETE, OPTIONS")
 	if r.Method==http.MethodOptions { w.WriteHeader(http.StatusNoContent); return }; next.ServeHTTP(w,r)
 }) }
