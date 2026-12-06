@@ -1,0 +1,79 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/crypto/bcrypt"
+	"github.com/devnabibia/face_recognition_api/internal/auth"
+	"github.com/devnabibia/face_recognition_api/internal/config"
+)
+
+type Server struct { cfg config.Config; db *pgxpool.Pool; mux *http.ServeMux }
+type user struct { ID int64 `json:"id"`; Name string `json:"name"`; Email string `json:"email"`; Entries int `json:"entries"`; Joined time.Time `json:"joined"` }
+type credentials struct { Name string `json:"name"`; Email string `json:"email"`; Password string `json:"password"` }
+
+func New(cfg config.Config, db *pgxpool.Pool) http.Handler {
+	s:=&Server{cfg:cfg,db:db,mux:http.NewServeMux()}
+	s.mux.HandleFunc("GET /health",s.health)
+	s.mux.HandleFunc("POST /api/v1/auth/register",s.register)
+	s.mux.HandleFunc("POST /api/v1/auth/login",s.login)
+	s.mux.Handle("GET /api/v1/profile",s.requireAuth(http.HandlerFunc(s.profile)))
+	s.mux.Handle("POST /api/v1/recognitions",s.requireAuth(http.HandlerFunc(s.recognize)))
+	return s.cors(s.mux)
+}
+func (s *Server) health(w http.ResponseWriter,r *http.Request) { if err:=s.db.Ping(r.Context()); err!=nil { fail(w,503,"database unavailable"); return }; writeJSON(w,200,map[string]string{"status":"ok","service":"smartbrain-api"}) }
+func decode(r *http.Request,dst any) error { dec:=json.NewDecoder(http.MaxBytesReader(nil,r.Body,2<<20)); dec.DisallowUnknownFields(); return dec.Decode(dst) }
+func (s *Server) register(w http.ResponseWriter,r *http.Request) {
+	var in credentials
+	if err:=decode(r,&in); err!=nil { fail(w,400,"invalid request body"); return }
+	in.Name=strings.TrimSpace(in.Name); in.Email=strings.ToLower(strings.TrimSpace(in.Email))
+	if len(in.Name)<2 || len(in.Name)>80 || !strings.Contains(in.Email,"@") || len(in.Email)>254 || len(in.Password)<8 || len(in.Password)>72 { fail(w,400,"provide a valid name, email and password (8–72 characters)"); return }
+	hash,err:=bcrypt.GenerateFromPassword([]byte(in.Password),bcrypt.DefaultCost); if err!=nil { fail(w,500,"could not secure password"); return }
+	tx,err:=s.db.Begin(r.Context()); if err!=nil { fail(w,500,"could not create account"); return }; defer tx.Rollback(r.Context())
+	var id int64
+	err=tx.QueryRow(r.Context(),`INSERT INTO users(name,email,entries) VALUES($1,$2,0) RETURNING id`,in.Name,in.Email).Scan(&id)
+	if err!=nil { fail(w,409,"an account with that email may already exist"); return }
+	_,err=tx.Exec(r.Context(),`INSERT INTO login(email,password_hash) VALUES($1,$2)`,in.Email,string(hash)); if err!=nil { fail(w,500,"could not create account"); return }
+	if err=tx.Commit(r.Context()); err!=nil { fail(w,500,"could not create account"); return }
+	s.respondWithToken(w,id)
+}
+func (s *Server) login(w http.ResponseWriter,r *http.Request) {
+	var in credentials; if err:=decode(r,&in); err!=nil { fail(w,400,"invalid request body"); return }
+	email:=strings.ToLower(strings.TrimSpace(in.Email)); if email=="" || in.Password=="" { fail(w,400,"email and password are required"); return }
+	var id int64; var hash string
+	err:=s.db.QueryRow(r.Context(),`SELECT u.id,l.password_hash FROM users u JOIN login l ON l.email=u.email WHERE u.email=$1`,email).Scan(&id,&hash)
+	if err!=nil || bcrypt.CompareHashAndPassword([]byte(hash),[]byte(in.Password))!=nil { fail(w,401,"invalid email or password"); return }
+	s.respondWithToken(w,id)
+}
+func (s *Server) respondWithToken(w http.ResponseWriter,id int64) {
+	token,err:=auth.Issue(id,s.cfg.JWTSecret,24*time.Hour); if err!=nil { fail(w,500,"authentication is not configured"); return }
+	writeJSON(w,200,map[string]any{"token":token,"token_type":"Bearer","expires_in":86400})
+}
+func (s *Server) requireAuth(next http.Handler) http.Handler { return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request) {
+	header:=strings.TrimSpace(r.Header.Get("Authorization")); parts:=strings.SplitN(header," ",2)
+	if len(parts)!=2 || !strings.EqualFold(parts[0],"Bearer") { fail(w,401,"authentication required"); return }
+	claims,err:=auth.Verify(parts[1],s.cfg.JWTSecret); if err!=nil { fail(w,401,"invalid or expired token"); return }
+	next.ServeHTTP(w,r.WithContext(contextWithUser(r,claims.UserID)))
+}) }
+func (s *Server) profile(w http.ResponseWriter,r *http.Request) {
+	id:=userID(r); var u user
+	err:=s.db.QueryRow(r.Context(),`SELECT id,name,email,entries,joined FROM users WHERE id=$1`,id).Scan(&u.ID,&u.Name,&u.Email,&u.Entries,&u.Joined)
+	if err!=nil { fail(w,404,"user not found"); return }; writeJSON(w,200,u)
+}
+func (s *Server) recognize(w http.ResponseWriter,r *http.Request) {
+	var in struct { ImageURL string `json:"image_url"` }
+	if err:=decode(r,&in); err!=nil || in.ImageURL=="" { fail(w,400,"image_url is required"); return }
+	if !strings.HasPrefix(in.ImageURL,"https://") { fail(w,400,"image_url must use HTTPS"); return }
+	if s.cfg.RecognitionURL=="" || s.cfg.RecognitionAPIKey=="" { fail(w,503,"face recognition provider is not configured"); return }
+	// Provider-specific recognition is deliberately isolated until a provider contract is selected.
+	fail(w,501,"recognition provider adapter is not implemented")
+}
+func (s *Server) cors(next http.Handler) http.Handler { allowed:=map[string]bool{}; for _,v:=range strings.Split(s.cfg.AllowedOrigins,","){ allowed[strings.TrimSpace(v)]=true }; return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request) {
+	origin:=r.Header.Get("Origin"); if allowed[origin] { w.Header().Set("Access-Control-Allow-Origin",origin); w.Header().Set("Vary","Origin") }
+	w.Header().Set("Access-Control-Allow-Headers","Authorization, Content-Type"); w.Header().Set("Access-Control-Allow-Methods","GET, POST, OPTIONS")
+	if r.Method==http.MethodOptions { w.WriteHeader(http.StatusNoContent); return }; next.ServeHTTP(w,r)
+}) }
