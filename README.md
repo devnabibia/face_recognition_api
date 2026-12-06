@@ -41,6 +41,7 @@ The Compose setup initializes PostgreSQL using `migrations/001_init.sql`.
 | POST | `/api/v1/auth/register` | Public | Create an account |
 | POST | `/api/v1/auth/login` | Public | Sign in |
 | GET | `/api/v1/profile` | Bearer token | Get the current user's profile and role |
+| PATCH | `/api/v1/profile` | Bearer token | Update the current user's display name |
 | GET | `/api/v1/security/events` | Bearer token | Read the latest 50 account security events |
 | GET | `/api/v1/admin/users` | Admin bearer token | Read the latest 200 user accounts |
 | GET | `/api/v1/admin/security-events` | Admin bearer token | Read the latest 200 security events |
@@ -111,3 +112,8 @@ The web client is configured as an installable Progressive Web App (PWA):
 - The service worker caches the app shell for faster repeat launches. Authenticated API data and biometric images are deliberately not cached.
 
 The current face-analysis API still accepts public HTTPS image URLs only. Native camera capture/upload and offline recognition are not yet supported; the PWA does not claim otherwise. Camera access requires HTTPS and an explicit user action/permission. A future camera workflow must send captured images over an authenticated, size-limited upload endpoint and avoid storing them in the offline cache.
+
+
+## Simple workspace improvements
+
+The web app includes a compact in-app activity notification panel, searchable and filterable recent activity, a daily activity count, editable display name, dark/light appearance preference, a basic help panel and an API/database health indicator. The health indicator checks the Go API's `/health` endpoint; it does not independently probe the Python detector. Theme preference is stored locally in the browser. Notification items are derived from the signed-in user's recent recognition history and are not push notifications.
