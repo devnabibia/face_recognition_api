@@ -44,6 +44,12 @@ func TestAccountSessionsAndPrivacyIntegration(t *testing.T) {
 
 	email,token:=newAccount("sessions")
 	defer db.Exec(context.Background(),"DELETE FROM users WHERE email=$1",email)
+	consent:=call(http.MethodGet,"/api/v1/biometric-consent",token,nil)
+	if consent.Code!=http.StatusOK { t.Fatalf("read consent returned %d: %s",consent.Code,consent.Body.String()) }
+	grant:=call(http.MethodPut,"/api/v1/biometric-consent",token,[]byte(`{"consent":true,"consent_version":"2026-12-06-v1"}`))
+	if grant.Code!=http.StatusOK { t.Fatalf("grant consent returned %d: %s",grant.Code,grant.Body.String()) }
+	revokeConsent:=call(http.MethodDelete,"/api/v1/biometric-consent",token,nil)
+	if revokeConsent.Code!=http.StatusOK { t.Fatalf("revoke consent returned %d: %s",revokeConsent.Code,revokeConsent.Body.String()) }
 	list:=call(http.MethodGet,"/api/v1/sessions",token,nil)
 	if list.Code!=http.StatusOK { t.Fatalf("list sessions returned %d: %s",list.Code,list.Body.String()) }
 	var sessions struct{Sessions []sessionView `json:"sessions"`}
