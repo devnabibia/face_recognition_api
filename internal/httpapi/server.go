@@ -27,6 +27,7 @@ func New(cfg config.Config, db *pgxpool.Pool) http.Handler {
 	s.mux.Handle("GET /api/v1/admin/users",s.requireAuth(http.HandlerFunc(s.adminUsers)))
 	s.mux.Handle("GET /api/v1/admin/security-events",s.requireAuth(http.HandlerFunc(s.adminSecurityEvents)))
 	s.mux.Handle("GET /api/v1/admin/metrics",s.requireAuth(http.HandlerFunc(s.adminMetrics)))
+	s.mux.Handle("GET /api/v1/admin/export/users.csv",s.requireAuth(http.HandlerFunc(s.exportAdminUsers)))
 	s.mux.Handle("PATCH /api/v1/admin/users/{id}/status",s.requireAuth(http.HandlerFunc(s.updateUserStatus)))
 	s.mux.Handle("GET /api/v1/biometric-consent",s.requireAuth(http.HandlerFunc(s.getBiometricConsent)))
 	s.mux.Handle("PUT /api/v1/biometric-consent",s.requireAuth(http.HandlerFunc(s.grantBiometricConsent)))
