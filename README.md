@@ -74,4 +74,5 @@ Before any biometric matching is added, the project needs a documented lawful ba
 - Set a unique high-entropy `JWT_SECRET`; never commit production secrets.
 - Set exact frontend origins in `ALLOWED_ORIGINS`.
 - Put the API behind HTTPS and enforce request/image limits at ingress.
-- Add rate limiting, abuse monitoring, durable audit history and privacy controls before production use.
+- Authentication endpoints are protected by a per-process IP rate limiter (10 attempts/minute); use an edge/WAF or shared rate-limit store for multi-instance deployments.
+- Security headers are applied to API responses. Continue adding durable security audit events, administrator roles and alerting before production use.
