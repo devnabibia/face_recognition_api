@@ -40,7 +40,10 @@ The Compose setup initializes PostgreSQL using `migrations/001_init.sql`.
 | GET | `/health` | Public | API and database health |
 | POST | `/api/v1/auth/register` | Public | Create an account |
 | POST | `/api/v1/auth/login` | Public | Sign in |
-| GET | `/api/v1/profile` | Bearer token | Get the current user's profile |
+| GET | `/api/v1/profile` | Bearer token | Get the current user's profile and role |
+| GET | `/api/v1/security/events` | Bearer token | Read the latest 50 account security events |
+| GET | `/api/v1/admin/users` | Admin bearer token | Read the latest 200 user accounts |
+| GET | `/api/v1/admin/security-events` | Admin bearer token | Read the latest 200 security events |
 | GET | `/api/v1/recognitions` | Bearer token | Read the latest 50 recognition events for the signed-in user |\n| POST | `/api/v1/recognitions` | Bearer token | Detect faces in a public HTTPS image URL |
 
 Passwords must be 8–72 characters. Password hashes are never returned. Access tokens expire after 24 hours.
@@ -72,7 +75,7 @@ Before any biometric matching is added, the project needs a documented lawful ba
 
 - Use managed PostgreSQL with TLS, backups and least-privilege credentials.
 - Set a unique high-entropy `JWT_SECRET`; never commit production secrets.
-- Set exact frontend origins in `ALLOWED_ORIGINS`.
+- Set exact frontend origins in `ALLOWED_ORIGINS` and comma-separated administrator emails in `ADMIN_EMAILS`.
 - Put the API behind HTTPS and enforce request/image limits at ingress.
 - Authentication endpoints are protected by a per-process IP rate limiter (10 attempts/minute); use an edge/WAF or shared rate-limit store for multi-instance deployments.
-- Security headers are applied to API responses. Continue adding durable security audit events, administrator roles and alerting before production use.
+- Security headers are applied to API responses. The API records successful registration and sign-in events. Administrator access is granted only to emails listed in `ADMIN_EMAILS`; the dashboard exposes read-only user and security-event views. Add edge-level rate limiting, alerting and operational access reviews before production use.
