@@ -28,13 +28,17 @@ function App() {
     if(!response.ok) throw new Error(body.error || `Request failed (${response.status})`);
     return body as T;
   }
+  async function loadHistory() {
+    const data=await request<{events:Array<{id:number;provider:string;status:string;created_at:string}>}>("/api/v1/recognitions");
+    setRecent(data.events.map(event=>({label: event.provider==="opencv"?"Face detection":event.provider, detail:event.status==="completed"?"Analysis completed":"Analysis status: "+event.status, time:event.created_at})));
+  }
   async function loadProfile(currentToken=token) {
     const headers = new Headers(); headers.set("Authorization",`Bearer ${currentToken}`);
     const response=await fetch(`${API}/api/v1/profile`,{headers});
     if(!response.ok) throw new Error("Your session expired. Please sign in again.");
     setProfile(await response.json() as Profile);
   }
-  useEffect(()=>{ if(token) loadProfile().catch(()=>{localStorage.removeItem("smartbrain_token");setToken("");setProfile(null);}); },[]);
+  useEffect(()=>{ if(token) Promise.all([loadProfile(),loadHistory()]).catch(()=>{localStorage.removeItem("smartbrain_token");setToken("");setProfile(null);}); },[]);
   async function authenticate(e:FormEvent) {
     e.preventDefault(); setBusy(true); setError("");
     try {
@@ -48,9 +52,9 @@ function App() {
     e.preventDefault(); setBusy(true); setError(""); setNotice(""); setResult(null);
     try {
       const data=await request<Detection>("/api/v1/recognitions",{method:"POST",body:JSON.stringify({image_url:imageURL})});
-      setResult(data); setRecent(items=>[{label:"Face detection",detail:`${data.faces_detected} face(s) detected`,time:new Date().toISOString()},...items].slice(0,6));
+      setResult(data);
       setNotice("Analysis completed.");
-      await loadProfile();
+      await Promise.all([loadProfile(),loadHistory()]);
     } catch(err){setError(err instanceof Error?err.message:"Could not analyze this image.");}
     finally{setBusy(false);}
   }
