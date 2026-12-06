@@ -21,6 +21,7 @@ export interface RecognitionResponse {
   faces_detected: number;
   faces: RecognitionFace[];
 }
+/** A persisted recognition attempt owned by the authenticated account. */
 export interface RecognitionEvent { id: number; provider: string; status: string; created_at: string; }
 export interface RecognitionHistory { events: RecognitionEvent[]; }
 export interface ClientOptions {
