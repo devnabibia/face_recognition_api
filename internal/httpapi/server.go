@@ -1,7 +1,7 @@
 package httpapi
 
 import (
-	"encoding/json"
+	"encoding/json"\n\t"context"
 	"net/http"
 	"strings"
 	"time"
@@ -39,7 +39,21 @@ func New(cfg config.Config, db *pgxpool.Pool) http.Handler {
 	s.mux.Handle("POST /api/v1/recognitions",s.requireAuth(http.HandlerFunc(s.recognize)))
 	return securityHeaders(authRateLimit(s.cors(s.mux)))
 }
-func (s *Server) health(w http.ResponseWriter,r *http.Request) { if err:=s.db.Ping(r.Context()); err!=nil { fail(w,503,"database unavailable"); return }; writeJSON(w,200,map[string]string{"status":"ok","service":"smartbrain-api"}) }
+func (s *Server) health(w http.ResponseWriter,r *http.Request) {
+	if err:=s.db.Ping(r.Context()); err!=nil { fail(w,503,"database unavailable"); return }
+	detectorStatus := "offline"
+	ctx,cancel := context.WithTimeout(r.Context(),2*time.Second)
+	defer cancel()
+	req,err := http.NewRequestWithContext(ctx,http.MethodGet,strings.TrimRight(s.cfg.RecognitionURL,"/")+"/health",nil)
+	if err == nil {
+		client:=http.Client{Timeout:2*time.Second}
+		if resp,requestErr:=client.Do(req); requestErr==nil {
+			resp.Body.Close()
+			if resp.StatusCode>=200 && resp.StatusCode<300 { detectorStatus="online" }
+		}
+	}
+	writeJSON(w,200,map[string]string{"status":"ok","service":"smartbrain-api","database":"online","detector":detectorStatus})
+}
 func decode(w http.ResponseWriter,r *http.Request,dst any) error { dec:=json.NewDecoder(http.MaxBytesReader(w,r.Body,2<<20)); dec.DisallowUnknownFields(); return dec.Decode(dst) }
 func (s *Server) register(w http.ResponseWriter,r *http.Request) {
 	var in credentials
