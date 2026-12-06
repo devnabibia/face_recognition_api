@@ -26,7 +26,7 @@ func New(cfg config.Config, db *pgxpool.Pool) http.Handler {
 	return s.cors(s.mux)
 }
 func (s *Server) health(w http.ResponseWriter,r *http.Request) { if err:=s.db.Ping(r.Context()); err!=nil { fail(w,503,"database unavailable"); return }; writeJSON(w,200,map[string]string{"status":"ok","service":"smartbrain-api"}) }
-func decode(r *http.Request,dst any) error { dec:=json.NewDecoder(http.MaxBytesReader(nil,r.Body,2<<20)); dec.DisallowUnknownFields(); return dec.Decode(dst) }
+func decode(w http.ResponseWriter,r *http.Request,dst any) error { dec:=json.NewDecoder(http.MaxBytesReader(w,r.Body,2<<20)); dec.DisallowUnknownFields(); return dec.Decode(dst) }
 func (s *Server) register(w http.ResponseWriter,r *http.Request) {
 	var in credentials
 	if err:=decode(w,r,&in); err!=nil { fail(w,400,"invalid request body"); return }
@@ -42,7 +42,7 @@ func (s *Server) register(w http.ResponseWriter,r *http.Request) {
 	s.respondWithToken(w,id)
 }
 func (s *Server) login(w http.ResponseWriter,r *http.Request) {
-	var in credentials; if err:=decode(r,&in); err!=nil { fail(w,400,"invalid request body"); return }
+	var in credentials; if err:=decode(w,r,&in); err!=nil { fail(w,400,"invalid request body"); return }
 	email:=strings.ToLower(strings.TrimSpace(in.Email)); if email=="" || in.Password=="" { fail(w,400,"email and password are required"); return }
 	var id int64; var hash string
 	err:=s.db.QueryRow(r.Context(),`SELECT u.id,l.password_hash FROM users u JOIN login l ON l.email=u.email WHERE u.email=$1`,email).Scan(&id,&hash)
