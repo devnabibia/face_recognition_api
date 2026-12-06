@@ -23,6 +23,7 @@ func New(cfg config.Config, db *pgxpool.Pool) http.Handler {
 	s.mux.HandleFunc("POST /api/v1/auth/register",s.register)
 	s.mux.HandleFunc("POST /api/v1/auth/login",s.login)
 	s.mux.Handle("GET /api/v1/profile",s.requireAuth(http.HandlerFunc(s.profile)))
+	s.mux.Handle("PATCH /api/v1/profile",s.requireAuth(http.HandlerFunc(s.updateProfile)))
 	s.mux.Handle("GET /api/v1/security/events",s.requireAuth(http.HandlerFunc(s.securityEvents)))
 	s.mux.Handle("GET /api/v1/admin/users",s.requireAuth(http.HandlerFunc(s.adminUsers)))
 	s.mux.Handle("GET /api/v1/admin/security-events",s.requireAuth(http.HandlerFunc(s.adminSecurityEvents)))
@@ -76,6 +77,15 @@ func (s *Server) requireAuth(next http.Handler) http.Handler { return http.Handl
 	if err:=s.db.QueryRow(r.Context(),`SELECT status FROM users WHERE id=$1`,claims.UserID).Scan(&status); err!=nil || status!="active" { fail(w,401,"account is unavailable; sign in again"); return }
 	next.ServeHTTP(w,r.WithContext(contextWithUser(r,claims.UserID)))
 }) }
+func (s *Server) updateProfile(w http.ResponseWriter,r *http.Request) {
+	var in struct { Name string `json:"name"` }
+	if err:=decode(w,r,&in); err!=nil { fail(w,400,"invalid request body"); return }
+	in.Name=strings.TrimSpace(in.Name)
+	if len(in.Name)<2 || len(in.Name)>80 { fail(w,400,"name must be between 2 and 80 characters"); return }
+	tag,err:=s.db.Exec(r.Context(),`UPDATE users SET name=$1 WHERE id=$2`,in.Name,userID(r))
+	if err!=nil || tag.RowsAffected()!=1 { fail(w,500,"could not update profile"); return }
+	s.profile(w,r)
+}
 func (s *Server) profile(w http.ResponseWriter,r *http.Request) {
 	id:=userID(r); var u user
 	err:=s.db.QueryRow(r.Context(),`SELECT id,name,email,entries,joined,status FROM users WHERE id=$1`,id).Scan(&u.ID,&u.Name,&u.Email,&u.Entries,&u.Joined,&u.Status)
