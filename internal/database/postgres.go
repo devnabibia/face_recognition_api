@@ -30,6 +30,8 @@ func Connect(ctx context.Context, url string) (*pgxpool.Pool, error) {
 		"CREATE INDEX IF NOT EXISTS idx_security_events_user_created ON security_events(user_id, created_at DESC)",
 		"ALTER TABLE users ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'active'",
 		"CREATE INDEX IF NOT EXISTS idx_users_status_joined ON users(status, joined DESC)",
+		"CREATE TABLE IF NOT EXISTS user_sessions (id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, token_hash CHAR(64) NOT NULL UNIQUE, user_agent TEXT NOT NULL DEFAULT '', ip_address VARCHAR(64) NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), expires_at TIMESTAMPTZ NOT NULL, revoked_at TIMESTAMPTZ NULL)",
+		"CREATE INDEX IF NOT EXISTS idx_user_sessions_user_active ON user_sessions(user_id, revoked_at, expires_at)",
 	}
 	for _, statement := range statements {
 		if _, err := pool.Exec(pingCtx, statement); err != nil { pool.Close(); return nil, err }
