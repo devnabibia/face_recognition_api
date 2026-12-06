@@ -66,7 +66,7 @@ func (s *Server) profile(w http.ResponseWriter,r *http.Request) {
 }
 func (s *Server) recognize(w http.ResponseWriter,r *http.Request) {
 	var in struct { ImageURL string `json:"image_url"` }
-	if err:=decode(r,&in); err!=nil || in.ImageURL=="" { fail(w,400,"image_url is required"); return }
+	if err:=decode(w,r,&in); err!=nil || in.ImageURL=="" { fail(w,400,"image_url is required"); return }
 	if !strings.HasPrefix(in.ImageURL,"https://") { fail(w,400,"image_url must use HTTPS"); return }
 	if s.cfg.RecognitionURL=="" || s.cfg.RecognitionAPIKey=="" { fail(w,503,"face recognition provider is not configured"); return }
 	// Provider-specific recognition is deliberately isolated until a provider contract is selected.
