@@ -1,0 +1,54 @@
+export interface AuthResponse {
+  token: string;
+  token_type: "Bearer";
+  expires_in: number;
+}
+export interface UserProfile {
+  id: number;
+  name: string;
+  email: string;
+  entries: number;
+  joined: string;
+}
+export interface ClientOptions {
+  baseUrl: string;
+  token?: string;
+}
+export class SmartBrainClient {
+  private token?: string;
+  constructor(private readonly options: ClientOptions) { this.token = options.token; }
+
+  setToken(token?: string): void { this.token = token; }
+
+  async register(input: { name: string; email: string; password: string }): Promise<AuthResponse> {
+    return this.request<AuthResponse>("/api/v1/auth/register", { method: "POST", body: JSON.stringify(input) });
+  }
+  async login(input: { email: string; password: string }): Promise<AuthResponse> {
+    const result = await this.request<AuthResponse>("/api/v1/auth/login", { method: "POST", body: JSON.stringify(input) });
+    this.token = result.token;
+    return result;
+  }
+  async profile(): Promise<UserProfile> {
+    return this.request<UserProfile>("/api/v1/profile");
+  }
+  async recognize(imageUrl: string): Promise<never> {
+    return this.request<never>("/api/v1/recognitions", { method: "POST", body: JSON.stringify({ image_url: imageUrl }) });
+  }
+  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const response = await fetch(new URL(path, this.options.baseUrl), {
+      ...init,
+      headers: {
+        "Content-Type": "application/json",
+        ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
+        ...init.headers,
+      },
+    });
+    const payload: unknown = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const message = typeof payload === "object" && payload !== null && "error" in payload
+        ? String((payload as { error: unknown }).error) : `Request failed (${response.status})`;
+      throw new Error(message);
+    }
+    return payload as T;
+  }
+}
