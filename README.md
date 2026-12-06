@@ -1,34 +1,56 @@
-# SmartBrain Face Recognition API
+# SmartBrain — Face Analysis Workspace
 
-A Go REST API with a strictly typed TypeScript client for the SmartBrain face-recognition project.
+SmartBrain is a web workspace backed by a Go API, PostgreSQL and a self-hosted OpenCV worker. The current shipped feature is consent-first **face detection**: locate face regions in an image. It does not identify a person, verify identity, or match a face to an enrolled identity.
 
-## Technology
-- Go 1.23 HTTP API with graceful shutdown
-- PostgreSQL 16 and SQL migrations
-- bcrypt password hashing and signed, expiring bearer tokens
-- TypeScript SDK with strict type checking
-- Docker Compose and GitHub Actions
+## Product components
 
-## Start locally
-1. Install Docker Desktop.
+- **Web app** — React + TypeScript + Vite dashboard with registration, sign-in, account overview, face-analysis screen, session activity and settings.
+- **API** — Go 1.23 REST service with PostgreSQL persistence, bcrypt authentication and signed 24-hour bearer tokens.
+- **Detection worker** — Python FastAPI + OpenCV Haar-cascade service for face-region detection.
+- **SDK** — strict TypeScript client for authentication, profile and detection endpoints.
+- **Infrastructure** — Docker Compose for local development and GitHub Actions for Go, SDK and web build checks.
+
+## Local development
+
+1. Install Docker Desktop and Node.js 22+.
 2. Copy `.env.example` to `.env` and set a random `JWT_SECRET` of at least 32 characters.
-3. Run `docker compose up --build`.
-4. Check `http://localhost:8080/health`.
+3. Start the database, API and detector:
+
+```sh
+docker compose up --build
+```
+
+4. In another terminal, run the web application:
+
+```sh
+cd web
+cp .env.example .env
+npm install
+npm run dev
+```
+
+5. Open http://localhost:5173. The web app uses `VITE_API_URL` (default: `http://localhost:8080`).
 
 The Compose setup initializes PostgreSQL using `migrations/001_init.sql`.
 
 ## API routes
+
 | Method | Route | Authentication | Description |
 |---|---|---|---|
 | GET | `/health` | Public | API and database health |
 | POST | `/api/v1/auth/register` | Public | Create an account |
 | POST | `/api/v1/auth/login` | Public | Sign in |
 | GET | `/api/v1/profile` | Bearer token | Get the current user's profile |
-| POST | `/api/v1/recognitions` | Bearer token | Detect faces in a public HTTPS image URL using the local OpenCV worker |
+| POST | `/api/v1/recognitions` | Bearer token | Detect faces in a public HTTPS image URL |
 
-Registration and login accept JSON. Passwords must be 8–72 characters. Password hashes are never returned. Access tokens expire after 24 hours.
+Passwords must be 8–72 characters. Password hashes are never returned. Access tokens expire after 24 hours.
 
-## TypeScript SDK
+## Web deployment
+
+Deploy the `web` directory as a Vite static site. Set `VITE_API_URL` to the public Go API URL at build time. Configure the API's `ALLOWED_ORIGINS` to include the exact deployed web origin. Do not put database credentials or JWT secrets in web environment variables.
+
+## SDK
+
 ```sh
 cd sdk
 npm install
@@ -36,19 +58,20 @@ npm run typecheck
 npm run build
 ```
 
-Use `SmartBrainClient` from `sdk/src/index.ts` to register, log in, read the authenticated profile and call the recognition endpoint.
+## Detection worker
 
-## Local OpenCV face detector
+The worker accepts a public HTTPS image URL, downloads at most 10 MB, and returns normalized face bounding boxes. It does not identify real-world identity or match faces against a gallery. Haar-cascade detection is a lightweight baseline and can miss faces or return false positives depending on image quality, angle and lighting.
 
-SmartBrain uses an open-source OpenCV Haar-cascade worker. No Clarifai account, API key, or paid inference API is required. The worker is a separate Python service under `opencv-worker/`; run it with Docker Compose alongside the Go API.
+## Important product boundary and roadmap
 
-The worker accepts a public HTTPS image URL, downloads at most 10 MB, and returns normalized face bounding boxes. It does not identify a person's real-world identity or match faces against an enrolled identity database. Recognition events are recorded against the authenticated account and increment its entry count.
+The dashboard currently exposes account management and face-region detection. Identity enrollment, face embeddings, one-to-one verification, one-to-many identification, image upload/storage, durable event history, admin controls and production biometric governance are **not yet implemented**. They must not be represented as available features.
 
-The Haar-cascade detector is a lightweight baseline and may miss faces or return false positives, especially with poor lighting, unusual angles, or low-resolution images. Only submit images when you have the necessary consent and lawful basis; apply appropriate biometric-data safeguards.
+Before any biometric matching is added, the project needs a documented lawful basis and explicit consent flow, purpose limitation, secure template storage, deletion/export controls, retention limits, access auditing, liveness/anti-spoofing evaluation and a human review path. Do not use face matching as the sole basis for consequential decisions.
 
 ## Production checklist
+
 - Use managed PostgreSQL with TLS, backups and least-privilege credentials.
 - Set a unique high-entropy `JWT_SECRET`; never commit production secrets.
 - Set exact frontend origins in `ALLOWED_ORIGINS`.
-- Put the API behind HTTPS and enforce upload limits at the ingress.
-- Add a provider-specific adapter, consent flow, retention policy and biometric-data safeguards before enabling face recognition.
+- Put the API behind HTTPS and enforce request/image limits at ingress.
+- Add rate limiting, abuse monitoring, durable audit history and privacy controls before production use.

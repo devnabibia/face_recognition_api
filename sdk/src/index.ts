@@ -17,7 +17,7 @@ export interface RecognitionFace {
   right_col: number;
 }
 export interface RecognitionResponse {
-  provider: "clarifai";
+  provider: "opencv";
   faces_detected: number;
   faces: RecognitionFace[];
 }
@@ -28,9 +28,7 @@ export interface ClientOptions {
 export class SmartBrainClient {
   private token?: string;
   constructor(private readonly options: ClientOptions) { this.token = options.token; }
-
   setToken(token?: string): void { this.token = token; }
-
   async register(input: { name: string; email: string; password: string }): Promise<AuthResponse> {
     const result = await this.request<AuthResponse>("/api/v1/auth/register", { method: "POST", body: JSON.stringify(input) });
     this.token = result.token;
@@ -41,9 +39,7 @@ export class SmartBrainClient {
     this.token = result.token;
     return result;
   }
-  async profile(): Promise<UserProfile> {
-    return this.request<UserProfile>("/api/v1/profile");
-  }
+  async profile(): Promise<UserProfile> { return this.request<UserProfile>("/api/v1/profile"); }
   async recognize(imageUrl: string): Promise<RecognitionResponse> {
     return this.request<RecognitionResponse>("/api/v1/recognitions", { method: "POST", body: JSON.stringify({ image_url: imageUrl }) });
   }

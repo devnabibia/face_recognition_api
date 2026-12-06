@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main, "feature/**"]
+    branches: [main, "feature/**", "feat/**"]
   pull_request:
     branches: [main]
 jobs:
@@ -16,7 +16,7 @@ jobs:
       - run: go mod tidy
       - run: go test ./...
       - run: go vet ./...
-  typescript:
+  typescript-sdk:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -28,4 +28,16 @@ jobs:
           node-version: "22"
       - run: npm install
       - run: npm run typecheck
+      - run: npm run build
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install
       - run: npm run build
