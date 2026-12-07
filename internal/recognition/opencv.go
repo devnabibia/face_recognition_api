@@ -9,7 +9,9 @@ import (
  "net"
  "net/http"
  "net/url"
+ "mime"
  "mime/multipart"
+ "net/textproto"
  "strings"
  "time"
 )
@@ -46,7 +48,10 @@ func (c *Client) AnalyzeImage(ctx context.Context, image []byte, contentType str
 	}
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
-	part, err := writer.CreateFormFile("file", "upload")
+	header := make(textproto.MIMEHeader)
+	header.Set("Content-Disposition", mime.FormatMediaType("form-data", map[string]string{"name": "file", "filename": "upload"}))
+	header.Set("Content-Type", contentType)
+	part, err := writer.CreatePart(header)
 	if err != nil {
 		return Result{}, fmt.Errorf("create OpenCV upload: %w", err)
 	}
