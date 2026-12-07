@@ -104,9 +104,9 @@ function App() {
     return matchesQuery && matchesFilter;
   }),[recent,activityQuery,activityFilter]);
   const todayCount = useMemo(()=>recent.filter(item=>new Date(item.time).toDateString()===new Date().toDateString()).length,[recent]);
+  const weeklyActivity = useMemo(()=>Array.from({length:7},(_,index)=>{const day=new Date();day.setHours(0,0,0,0);day.setDate(day.getDate()-(6-index));return {label:day.toLocaleDateString(undefined,{weekday:"short"}),count:recent.filter(item=>new Date(item.time).toDateString()===day.toDateString()).length};}),[recent]);
   const weeklyTotal = useMemo(()=>weeklyActivity.reduce((sum,day)=>sum+day.count,0),[weeklyActivity]);
   const averageFaces = useMemo(()=>{const counts=recent.map(item=>item.detail.match(/· (\\d+) face\\(s\\)/)?.[1]).filter((value):value is string=>value!==undefined).map(Number);return counts.length?(counts.reduce((sum,value)=>sum+value,0)/counts.length).toFixed(1):"—";},[recent]);
-  const weeklyActivity = useMemo(()=>Array.from({length:7},(_,index)=>{const day=new Date();day.setHours(0,0,0,0);day.setDate(day.getDate()-(6-index));return {label:day.toLocaleDateString(undefined,{weekday:"short"}),count:recent.filter(item=>new Date(item.time).toDateString()===day.toDateString()).length};}),[recent]);
   async function request<T>(path:string,init:RequestInit={}) {
     return await apiFetch(path, init, token) as T;
   }
