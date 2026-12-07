@@ -46,6 +46,9 @@ func New(cfg config.Config, db *pgxpool.Pool) http.Handler {
 	s.mux.Handle("DELETE /api/v1/biometric-consent",s.requireAuth(http.HandlerFunc(s.revokeBiometricConsent)))
 	s.mux.Handle("GET /api/v1/recognitions",s.requireAuth(http.HandlerFunc(s.history)))
 	s.mux.Handle("POST /api/v1/recognitions",s.requireAuth(http.HandlerFunc(s.recognize)))
+	s.mux.Handle("POST /api/v1/vision/objects", s.requireAuth(http.HandlerFunc(s.detectObjects)))
+	s.mux.Handle("POST /api/v1/vision/ocr", s.requireAuth(http.HandlerFunc(s.extractImageText)))
+	s.mux.Handle("GET /api/v1/vision/events", s.requireAuth(http.HandlerFunc(s.visionHistory)))
 	return securityHeaders(authRateLimit(s.cors(s.mux)))
 }
 func (s *Server) health(w http.ResponseWriter,r *http.Request) {
