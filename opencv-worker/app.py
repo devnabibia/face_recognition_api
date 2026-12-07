@@ -25,6 +25,11 @@ object_detector = load_object_detector()
 object_detector_lock = threading.Lock()
 
 
+def detect_objects_safely(image):
+    with object_detector_lock:
+        return detect_objects(image, object_detector)
+
+
 @app.middleware("http")
 async def security_response_headers(request: Request, call_next):
     request_id = request.headers.get("x-request-id", "").strip()
@@ -116,10 +121,7 @@ async def objects(request: Request):
         raise HTTPException(503, "Object detection model is not installed")
     decoded = await read_image_request(request)
     try:
-        with object_detector_lock:
-            detections = await run_in_threadpool(
-                detect_objects, decoded.image, object_detector
-            )
+        detections = await run_in_threadpool(detect_objects_safely, decoded.image)
     except Exception as exc:
         logger.exception("Object detection failed")
         raise HTTPException(503, "Object detection is temporarily unavailable") from exc
