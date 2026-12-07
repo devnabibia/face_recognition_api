@@ -9,6 +9,7 @@ import (
  "net"
  "net/http"
  "net/url"
+ "mime/multipart"
  "strings"
  "time"
 )
@@ -36,6 +37,48 @@ func ValidateImageURL(raw string) error {
  if ip:=net.ParseIP(host); ip!=nil && (ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsUnspecified()) { return errors.New("private image addresses are not allowed") }
  return nil
 }
+func (c *Client) AnalyzeImage(ctx context.Context, image []byte, contentType string) (Result, error) {
+	if len(image) == 0 {
+		return Result{}, errors.New("image file is empty")
+	}
+	if contentType != "image/jpeg" && contentType != "image/png" && contentType != "image/webp" {
+		return Result{}, errors.New("unsupported image content type")
+	}
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	part, err := writer.CreateFormFile("file", "upload")
+	if err != nil {
+		return Result{}, fmt.Errorf("create OpenCV upload: %w", err)
+	}
+	if _, err := part.Write(image); err != nil {
+		return Result{}, fmt.Errorf("write OpenCV upload: %w", err)
+	}
+	if err := writer.Close(); err != nil {
+		return Result{}, fmt.Errorf("finish OpenCV upload: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint+"/detect", &body)
+	if err != nil {
+		return Result{}, err
+	}
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return Result{}, fmt.Errorf("call OpenCV service: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return Result{}, fmt.Errorf("OpenCV service returned HTTP %d", resp.StatusCode)
+	}
+	var result Result
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return Result{}, fmt.Errorf("decode OpenCV response: %w", err)
+	}
+	if result.Faces == nil {
+		result.Faces = []Face{}
+	}
+	return result, nil
+}
+
 func (c *Client) Analyze(ctx context.Context,imageURL string)(Result,error) {
  if err:=ValidateImageURL(imageURL); err!=nil { return Result{},err }
  body,err:=json.Marshal(map[string]string{"image_url":imageURL}); if err!=nil { return Result{},fmt.Errorf("encode OpenCV request: %w",err) }
