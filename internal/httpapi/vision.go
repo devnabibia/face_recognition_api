@@ -129,3 +129,71 @@ func (s *Server) visionHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]any{"events": events})
 }
+
+
+type visionDailyCount struct {
+	Day   string `json:"day"`
+	Count int64  `json:"count"`
+}
+
+func (s *Server) visionAnalytics(w http.ResponseWriter, r *http.Request) {
+	id := userID(r)
+	var faceAnalyses, objectAnalyses, ocrAnalyses, objectsDetected, wordsExtracted, averageProcessingMS int64
+	err := s.db.QueryRow(r.Context(), `
+		SELECT
+			(SELECT COUNT(*) FROM recognition_events WHERE user_id=$1),
+			(SELECT COUNT(*) FROM vision_events WHERE user_id=$1 AND capability='object_detection'),
+			(SELECT COUNT(*) FROM vision_events WHERE user_id=$1 AND capability='ocr'),
+			(SELECT COALESCE(SUM(result_count),0) FROM vision_events WHERE user_id=$1 AND capability='object_detection'),
+			(SELECT COALESCE(SUM(result_count),0) FROM vision_events WHERE user_id=$1 AND capability='ocr'),
+			(SELECT COALESCE(AVG(processing_ms),0)::bigint FROM vision_events WHERE user_id=$1)`,
+		id).Scan(&faceAnalyses, &objectAnalyses, &ocrAnalyses, &objectsDetected, &wordsExtracted, &averageProcessingMS)
+	if err != nil {
+		fail(w, 500, "could not load vision analytics")
+		return
+	}
+
+	rows, err := s.db.Query(r.Context(), `
+		SELECT TO_CHAR(day, 'YYYY-MM-DD'), SUM(total)::bigint
+		FROM (
+			SELECT created_at::date AS day, COUNT(*) AS total
+			FROM recognition_events
+			WHERE user_id=$1 AND created_at >= NOW() - INTERVAL '6 days'
+			GROUP BY created_at::date
+			UNION ALL
+			SELECT created_at::date AS day, COUNT(*) AS total
+			FROM vision_events
+			WHERE user_id=$1 AND created_at >= NOW() - INTERVAL '6 days'
+			GROUP BY created_at::date
+		) daily
+		GROUP BY day ORDER BY day`, id)
+	if err != nil {
+		fail(w, 500, "could not load vision analytics")
+		return
+	}
+	defer rows.Close()
+	daily := make([]visionDailyCount, 0, 7)
+	for rows.Next() {
+		var item visionDailyCount
+		if err := rows.Scan(&item.Day, &item.Count); err != nil {
+			fail(w, 500, "could not load vision analytics")
+			return
+		}
+		daily = append(daily, item)
+	}
+	if err := rows.Err(); err != nil {
+		fail(w, 500, "could not load vision analytics")
+		return
+	}
+	total := faceAnalyses + objectAnalyses + ocrAnalyses
+	writeJSON(w, 200, map[string]any{
+		"total_analyses": total,
+		"face_analyses": faceAnalyses,
+		"object_analyses": objectAnalyses,
+		"ocr_analyses": ocrAnalyses,
+		"objects_detected": objectsDetected,
+		"words_extracted": wordsExtracted,
+		"average_processing_ms": averageProcessingMS,
+		"daily_activity": daily,
+	})
+}
