@@ -37,7 +37,7 @@ The Compose setup initializes PostgreSQL using `migrations/001_init.sql`.
 
 | Method | Route | Authentication | Description |
 |---|---|---|---|
-| GET | `/health` | Public | API and database health |
+| GET | `/health` | Public | API, database and OpenCV worker health |
 | POST | `/api/v1/auth/register` | Public | Create an account |
 | POST | `/api/v1/auth/login` | Public | Sign in |
 | GET | `/api/v1/profile` | Bearer token | Get the current user's profile and role |
@@ -53,7 +53,7 @@ The Compose setup initializes PostgreSQL using `migrations/001_init.sql`.
 | GET | `/api/v1/admin/metrics` | Admin bearer token | Aggregate account, analysis and security metrics |
 | PATCH | `/api/v1/admin/users/{id}/status` | Admin bearer token | Suspend or reactivate a standard account |
 | GET | `/api/v1/admin/export/users.csv` | Admin bearer token | Export account records as CSV |
-| GET | `/api/v1/recognitions` | Bearer token | Read the latest 50 recognition events for the signed-in user |
+| GET | `/api/v1/recognitions` | Bearer token | Read the latest 100 recognition events with face counts and image dimensions for the signed-in user |
 | POST | `/api/v1/recognitions` | Bearer token | Detect faces in a multipart image file upload (`file` field; JPG, PNG or WebP; max 10 MB) |
 
 Passwords must be 8–72 characters. Password hashes are never returned. Access tokens expire after 24 hours.
@@ -121,7 +121,7 @@ The face-analysis API accepts authenticated image file uploads; images are proce
 
 ## Simple workspace improvements
 
-The web app includes a compact in-app activity notification panel, searchable and filterable recent activity, a daily activity count, editable display name, dark/light appearance preference, a basic help panel and an API/database health indicator. The health indicator checks the Go API's `/health` endpoint; it does not independently probe the Python detector. Theme preference is stored locally in the browser. Notification items are derived from the signed-in user's recent recognition history and are not push notifications.
+The web app includes a compact in-app activity notification panel, searchable and filterable recent activity, a daily activity count, editable display name, dark/light appearance preference, a basic help panel and an API/database health indicator. The health indicator checks the Go API, PostgreSQL and Python detector separately through the Go API's `/health` endpoint. Theme preference is stored locally in the browser. Notification items are derived from the signed-in user's recent recognition history and are not push notifications.
 
 
 ## Workspace polish
@@ -138,7 +138,7 @@ The analysis screen previews a selected local image file before submission, repo
 
 ## Operational health
 
-The Go API's `GET /health` endpoint checks PostgreSQL and probes the configured Python worker's `/health` endpoint with a short timeout. The response reports detector status separately, so an unavailable detector is visible without making the API health check hang.
+The Go API's `GET /health` endpoint checks PostgreSQL and probes the configured Python worker's `/health` endpoint with a short timeout. The response reports database and detector status separately, so an unavailable dependency is visible without making the API health check hang. The frontend displays API, database and worker states individually.
 
 ## Verification scope
 
@@ -150,3 +150,8 @@ GitHub Actions runs Go tests and vet, TypeScript SDK typechecking/build, and the
 Every successful registration or login creates a database-backed session. Authenticated requests validate that the session is still active, so revoking a session blocks its bearer token immediately. Users can list active sessions, inspect browser/user-agent and IP details, revoke another device, or sign out the current device. Session records are deleted with the account. Personal data export includes session history but never includes raw bearer tokens or token hashes.
 
 The `user_sessions` table is created automatically by the API on startup and is also defined in `migrations/004_user_sessions.sql` for migration tooling. Session expiry is 24 hours. Expired records may be retained for audit/export until account deletion; they are excluded from the active-session list.
+
+
+## Detection insights and activity analytics
+
+Detection responses include the detected face count, normalized bounding boxes, source image dimensions and the Haar-cascade model label. No confidence score is fabricated because the current Haar-cascade implementation does not provide a calibrated confidence value. The Activity view retains only non-image summary metadata (face count and image dimensions), supports a seven-day filter and CSV export. The Overview shows a seven-day activity chart and average detected faces per image based on the latest 100 events. Users can download a locally annotated PNG from the analysis screen; annotation is drawn in the browser from the selected local file and is not sent back to the API. The API adds the three summary columns automatically on startup; `migrations/005_detection_insights.sql` documents the same schema change.
