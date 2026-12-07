@@ -65,3 +65,12 @@ def test_ocr_response_is_bounded_and_ignores_negative_confidence(monkeypatch):
     assert result["text"] == "SmartBrain"
     assert result["word_count"] == 1
     assert result["words"][0]["confidence"] == 0.92
+
+
+def test_worker_authentication_requires_matching_bearer_key():
+    from app import is_worker_authorized
+
+    assert is_worker_authorized("secret-key", "Bearer secret-key")
+    assert not is_worker_authorized("secret-key", "")
+    assert not is_worker_authorized("secret-key", "Bearer wrong-key")
+    assert not is_worker_authorized("", "Bearer secret-key")
