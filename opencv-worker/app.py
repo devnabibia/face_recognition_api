@@ -1,10 +1,12 @@
+import hmac
 import logging
+import os
 import threading
 import uuid
 
 import cv2
 import pytesseract
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
 
@@ -49,6 +51,16 @@ async def unexpected_error_handler(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"detail": "Image analysis failed"})
 
 
+async def require_worker_key(request: Request):
+    expected = os.getenv("WORKER_API_KEY", "").strip()
+    authorization = request.headers.get("authorization", "")
+    supplied = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
+    if not expected:
+        raise HTTPException(503, "Worker authentication is not configured")
+    if not hmac.compare_digest(supplied, expected):
+        raise HTTPException(401, "Worker authentication required")
+
+
 @app.get("/health")
 def health():
     if face_detector.empty():
@@ -65,6 +77,7 @@ def health():
         "status": "ok",
         "provider": "opencv-haar",
         "capabilities": capabilities,
+        "auth_configured": bool(os.getenv("WORKER_API_KEY", "").strip()),
     }
 
 
@@ -95,7 +108,7 @@ async def read_image_request(request: Request):
 
 
 @app.post("/detect")
-async def detect(request: Request):
+async def detect(request: Request, _: None = Depends(require_worker_key)):
     if face_detector.empty():
         raise HTTPException(503, "OpenCV face model unavailable")
     decoded = await read_image_request(request)
@@ -116,7 +129,7 @@ async def detect(request: Request):
 
 
 @app.post("/objects")
-async def objects(request: Request):
+async def objects(request: Request, _: None = Depends(require_worker_key)):
     if object_detector is None:
         raise HTTPException(503, "Object detection model is not installed")
     decoded = await read_image_request(request)
@@ -135,7 +148,7 @@ async def objects(request: Request):
 
 
 @app.post("/ocr")
-async def ocr(request: Request):
+async def ocr(request: Request, _: None = Depends(require_worker_key)):
     decoded = await read_image_request(request)
     try:
         result = await run_in_threadpool(extract_text, decoded.image)
