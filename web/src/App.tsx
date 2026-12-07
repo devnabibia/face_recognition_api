@@ -136,7 +136,7 @@ function App() {
   }
   useEffect(()=>{ document.documentElement.dataset.theme=theme; localStorage.setItem("smartbrain_theme",theme); },[theme]);
   useEffect(()=>{ if(!imageFile){setImagePreview("");return;} const url=URL.createObjectURL(imageFile); setImagePreview(url); return ()=>URL.revokeObjectURL(url); },[imageFile]);
-  useEffect(()=>{ let active=true; const check=()=>apiFetch("/health",{},undefined).then((data:{detector?:string;database?:string})=>{if(active){setApiStatus("online");setDatabaseStatus(data.database==="online"?"online":"offline");setDetectorStatus(data.detector==="online"?"online":"offline");}}).catch(()=>{if(active){setApiStatus("offline");setDatabaseStatus("offline");setDetectorStatus("offline");}}); check(); const timer=window.setInterval(check,60000); return ()=>{active=false;window.clearInterval(timer);}; },[]);
+  useEffect(()=>{ let active=true; const check=()=>apiFetch("/health/details",{},undefined).then((data:{api?:string;detector?:string;database?:string})=>{if(active){setApiStatus(data.api==="online"?"online":"offline");setDatabaseStatus(data.database==="online"?"online":"offline");setDetectorStatus(data.detector==="online"?"online":"offline");}}).catch(()=>{if(active){setApiStatus("offline");setDatabaseStatus("offline");setDetectorStatus("offline");}}); check(); const timer=window.setInterval(check,60000); return ()=>{active=false;window.clearInterval(timer);}; },[]);
   useEffect(()=>{ if(profile) setProfileName(profile.name); },[profile]);
   useEffect(()=>{if(token&&profile&&page==="Settings"){loadSessions().catch(err=>setPrivacyMessage(err instanceof Error?err.message:"Could not load sessions."));}},[token,profile,page]);
   useEffect(()=>{
