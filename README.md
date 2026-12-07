@@ -1,6 +1,6 @@
 # SmartBrain — Face Analysis Workspace
 
-SmartBrain is a web workspace backed by a Go API, PostgreSQL and a self-hosted OpenCV worker. The current shipped feature is consent-first **face detection**: locate face regions in an image. It does not identify a person, verify identity, or match a face to an enrolled identity.
+SmartBrain is a web workspace backed by a Go API, PostgreSQL and a self-hosted OpenCV worker. The workspace provides consent-first **face detection** and lightweight **image-quality insights**: locate face regions and inspect basic brightness, contrast and sharpness measurements. It does not identify a person, verify identity, or match a face to an enrolled identity.
 
 ## Product components
 
@@ -156,3 +156,8 @@ The `user_sessions` table is created automatically by the API on startup and is 
 ## Detection insights and activity analytics
 
 Detection responses include the detected face count, normalized bounding boxes, source image dimensions and the Haar-cascade model label. No confidence score is fabricated because the current Haar-cascade implementation does not provide a calibrated confidence value. The Activity view retains only non-image summary metadata (face count and image dimensions), supports a seven-day filter and CSV export. The Overview shows a seven-day activity chart and average detected faces per image based on the latest 100 events. Users can download a locally annotated PNG from the analysis screen; annotation is drawn in the browser from the selected local file and is not sent back to the API. The API adds the three summary columns automatically on startup; `migrations/005_detection_insights.sql` documents the same schema change.
+
+
+## Image-quality insights
+
+Every face-analysis response includes a lightweight quality summary calculated in the OpenCV worker: grayscale brightness, contrast (standard deviation), and sharpness (Laplacian variance). The dashboard displays these measurements and simple heuristic flags for images that may be dark, overexposed, low-contrast or soft. These are explainable image statistics, not model confidence, not a calibrated quality score and not a guarantee that face detection will succeed. Measurements are calculated in memory; no additional image data is persisted.
