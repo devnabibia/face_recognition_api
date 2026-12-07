@@ -30,13 +30,16 @@ func TestDetectObjectsUsesObjectWorkerRoute(t *testing.T) {
 		if r.Header.Get("Content-Type") != "image/png" {
 			t.Fatalf("unexpected content type %s", r.Header.Get("Content-Type"))
 		}
+		if r.Header.Get("Authorization") != "Bearer worker-secret" {
+			t.Fatalf("worker authorization header was not sent")
+		}
 		_ = json.NewEncoder(w).Encode(ObjectsResult{
 			Objects: []ObjectDetection{{Label: "person", Confidence: 0.91}},
 			ObjectCount: 1, ImageWidth: 100, ImageHeight: 80, Model: "MobileNet-SSD-VOC",
 		})
 	}))
 	defer server.Close()
-	client, err := New(server.URL)
+	client, err := NewWithKey(server.URL, "worker-secret")
 	if err != nil {
 		t.Fatal(err)
 	}
