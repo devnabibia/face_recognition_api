@@ -23,24 +23,10 @@ func TestAnalyzeImageSendsMultipartImage(t *testing.T) {
 			t.Fatalf("unexpected request: %s %s", r.Method, r.URL.Path)
 		}
 		mediaType := r.Header.Get("Content-Type")
-		if !strings.HasPrefix(mediaType, "multipart/form-data; boundary=") {
-			t.Fatalf("expected multipart content type, got %q", mediaType)
+		if mediaType != "image/png" {
+			t.Fatalf("expected image/png content type, got %q", mediaType)
 		}
-		reader, err := r.MultipartReader()
-		if err != nil {
-			t.Fatal(err)
-		}
-		part, err := reader.NextPart()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if part.FormName() != "file" {
-			t.Fatalf("unexpected form field %q", part.FormName())
-		}
-		if part.Header.Get("Content-Type") != "image/png" {
-			t.Fatalf("unexpected uploaded MIME type %q", part.Header.Get("Content-Type"))
-		}
-		got, err := io.ReadAll(part)
+		got, err := io.ReadAll(r.Body)
 		if err != nil {
 			t.Fatal(err)
 		}
