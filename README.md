@@ -161,3 +161,14 @@ Detection responses include the detected face count, normalized bounding boxes, 
 ## Image-quality insights
 
 Every face-analysis response includes a lightweight quality summary calculated in the OpenCV worker: grayscale brightness, contrast (standard deviation), and sharpness (Laplacian variance). The dashboard displays these measurements and simple heuristic flags for images that may be dark, overexposed, low-contrast or soft. These are explainable image statistics, not model confidence, not a calibrated quality score and not a guarantee that face detection will succeed. Measurements are calculated in memory; no additional image data is persisted.
+
+
+## Modular analysis worker architecture
+
+The Python worker is split into independent analyzer modules:
+
+- `analyzers/image.py` validates and decodes image bytes once, applying shared file-size and pixel-count limits.
+- `analyzers/faces.py` performs face-region detection only.
+- `analyzers/quality.py` calculates explainable brightness, contrast and sharpness heuristics.
+
+CPU-bound image work runs in a thread pool so an individual analysis does not block the FastAPI event loop. Worker responses are marked `no-store`, include a request ID, and use generic error messages for unexpected failures. The worker test suite checks image decoding, invalid inputs and quality output. New capabilities should be added as separate analyzers with independent tests and API routes rather than expanding the face detector into one tightly coupled module.
