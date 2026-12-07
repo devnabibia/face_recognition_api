@@ -46,6 +46,12 @@ jobs:
           cache-dependency-path: opencv-worker/requirements.txt
       - run: pip install -r requirements.txt pytest
       - run: pytest -q
+  worker-container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build vision worker image
+        run: docker build -t smartbrain-worker:test ./opencv-worker
   typescript-sdk:
     runs-on: ubuntu-latest
     defaults:
