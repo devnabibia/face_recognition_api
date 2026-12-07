@@ -8,13 +8,17 @@ import (
 	"testing"
 )
 
+type uploadRoundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f uploadRoundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
 func TestAnalyzeImageSendsMultipartImage(t *testing.T) {
 	client, err := New("http://opencv:8090")
 	if err != nil {
 		t.Fatal(err)
 	}
 	payload := []byte("sample-image-bytes")
-	client.http = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+	client.http = &http.Client{Transport: uploadRoundTripFunc(func(r *http.Request) (*http.Response, error) {
 		if r.Method != http.MethodPost || r.URL.Path != "/detect" {
 			t.Fatalf("unexpected request: %s %s", r.Method, r.URL.Path)
 		}
