@@ -1,6 +1,7 @@
 package recognition
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"strings"
@@ -48,7 +49,7 @@ func TestAnalyzeImageSendsMultipartImage(t *testing.T) {
 			Body:       io.NopCloser(strings.NewReader(`{"faces":[]}`)),
 		}, nil
 	})}
-	result, err := client.AnalyzeImage(t.Context(), payload, "image/png")
+	result, err := client.AnalyzeImage(context.Background(), payload, "image/png")
 	if err != nil {
 		t.Fatal(err)
 	}
