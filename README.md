@@ -37,7 +37,8 @@ The Compose setup initializes PostgreSQL using `migrations/001_init.sql`.
 
 | Method | Route | Authentication | Description |
 |---|---|---|---|
-| GET | `/health` | Public | API and database health |
+| GET | `/health` | Public | Readiness check for API and database |
+| GET | `/health/details` | Public | Independent API, database and OpenCV worker status |
 | POST | `/api/v1/auth/register` | Public | Create an account |
 | POST | `/api/v1/auth/login` | Public | Sign in |
 | GET | `/api/v1/profile` | Bearer token | Get the current user's profile and role |
@@ -53,8 +54,8 @@ The Compose setup initializes PostgreSQL using `migrations/001_init.sql`.
 | GET | `/api/v1/admin/metrics` | Admin bearer token | Aggregate account, analysis and security metrics |
 | PATCH | `/api/v1/admin/users/{id}/status` | Admin bearer token | Suspend or reactivate a standard account |
 | GET | `/api/v1/admin/export/users.csv` | Admin bearer token | Export account records as CSV |
-| GET | `/api/v1/recognitions` | Bearer token | Read the latest 50 recognition events for the signed-in user |
-| POST | `/api/v1/recognitions` | Bearer token | Detect faces in a public HTTPS image URL |
+| GET | `/api/v1/recognitions` | Bearer token | Read the latest 100 recognition events with face counts and image dimensions for the signed-in user |
+| POST | `/api/v1/recognitions` | Bearer token | Detect faces in a multipart image file upload (`file` field; JPG, PNG or WebP; max 10 MB) |
 
 Passwords must be 8–72 characters. Password hashes are never returned. Access tokens expire after 24 hours.
 
@@ -73,7 +74,7 @@ npm run build
 
 ## Detection worker
 
-The worker accepts a public HTTPS image URL, downloads at most 10 MB, and returns normalized face bounding boxes. It does not identify real-world identity or match faces against a gallery. Haar-cascade detection is a lightweight baseline and can miss faces or return false positives depending on image quality, angle and lighting.
+The worker accepts raw JPG, PNG or WebP image bytes from the authenticated Go API (up to 10 MB) and returns normalized face bounding boxes. Images are processed for each request and are not retained in persistent storage. It does not identify real-world identity or match faces against a gallery. Haar-cascade detection is a lightweight baseline and can miss faces or return false positives depending on image quality, angle and lighting.
 
 ## Important product boundary and roadmap
 
@@ -116,17 +117,17 @@ The web client is configured as an installable Progressive Web App (PWA):
 - The mobile layout uses a compact bottom navigation, safe-area spacing and touch-sized controls.
 - The service worker caches the app shell for faster repeat launches. Authenticated API data and biometric images are deliberately not cached.
 
-The current face-analysis API still accepts public HTTPS image URLs only. Native camera capture/upload and offline recognition are not yet supported; the PWA does not claim otherwise. Camera access requires HTTPS and an explicit user action/permission. A future camera workflow must send captured images over an authenticated, size-limited upload endpoint and avoid storing them in the offline cache.
+The face-analysis API accepts authenticated image file uploads; images are processed in memory and are not cached by the PWA. Native camera capture and offline recognition are not supported. Camera access requires HTTPS and an explicit user action/permission.
 
 
 ## Simple workspace improvements
 
-The web app includes a compact in-app activity notification panel, searchable and filterable recent activity, a daily activity count, editable display name, dark/light appearance preference, a basic help panel and an API/database health indicator. The health indicator checks the Go API's `/health` endpoint; it does not independently probe the Python detector. Theme preference is stored locally in the browser. Notification items are derived from the signed-in user's recent recognition history and are not push notifications.
+The web app includes a compact in-app activity notification panel, searchable and filterable recent activity, a daily activity count, editable display name, dark/light appearance preference, a basic help panel and an API/database health indicator. The health indicator checks the Go API, PostgreSQL and Python detector separately through the Go API's `/health` endpoint. Theme preference is stored locally in the browser. Notification items are derived from the signed-in user's recent recognition history and are not push notifications.
 
 
 ## Workspace polish
 
-The analysis screen previews a supplied HTTPS image before submission, reports its pixel dimensions and warns when the preview is low resolution. Users must confirm they have permission and a lawful basis before submitting. This is a basic client-side quality hint, not a blur, lighting, authenticity or liveness assessment. Activity history can be exported as CSV, and a first-time onboarding note explains the workflow. Settings includes active device-session listing, per-device revocation and current-device sign-out. Session records are server-side and revocation invalidates the token. Camera capture/upload is also not implemented because the API currently accepts public HTTPS image URLs only.
+The analysis screen previews a selected local image file before submission, reports its pixel dimensions and warns when the preview is low resolution. JPG, PNG and WebP files up to 10 MB are accepted. Users must confirm they have permission and a lawful basis before submitting. The Go API validates the file signature and size, then forwards the image bytes to the OpenCV worker. The image is processed for that request and is not retained in persistent storage. Activity history can be exported as CSV, and a first-time onboarding note explains the workflow. Settings includes active device-session listing, per-device revocation and current-device sign-out. Session records are server-side and revocation invalidates the token. Camera capture is not implemented.
 
 
 ## Account privacy controls
@@ -138,7 +139,7 @@ The analysis screen previews a supplied HTTPS image before submission, reports i
 
 ## Operational health
 
-The Go API's `GET /health` endpoint checks PostgreSQL and probes the configured Python worker's `/health` endpoint with a short timeout. The response reports detector status separately, so an unavailable detector is visible without making the API health check hang.
+The Go API's `GET /health` endpoint is a readiness check. `GET /health/details` independently probes PostgreSQL and the configured Python worker's `/health` endpoint with short timeouts and always reports the API process as online when it can respond. The frontend displays API, database and worker states individually.
 
 ## Verification scope
 
@@ -150,3 +151,8 @@ GitHub Actions runs Go tests and vet, TypeScript SDK typechecking/build, and the
 Every successful registration or login creates a database-backed session. Authenticated requests validate that the session is still active, so revoking a session blocks its bearer token immediately. Users can list active sessions, inspect browser/user-agent and IP details, revoke another device, or sign out the current device. Session records are deleted with the account. Personal data export includes session history but never includes raw bearer tokens or token hashes.
 
 The `user_sessions` table is created automatically by the API on startup and is also defined in `migrations/004_user_sessions.sql` for migration tooling. Session expiry is 24 hours. Expired records may be retained for audit/export until account deletion; they are excluded from the active-session list.
+
+
+## Detection insights and activity analytics
+
+Detection responses include the detected face count, normalized bounding boxes, source image dimensions and the Haar-cascade model label. No confidence score is fabricated because the current Haar-cascade implementation does not provide a calibrated confidence value. The Activity view retains only non-image summary metadata (face count and image dimensions), supports a seven-day filter and CSV export. The Overview shows a seven-day activity chart and average detected faces per image based on the latest 100 events. Users can download a locally annotated PNG from the analysis screen; annotation is drawn in the browser from the selected local file and is not sent back to the API. The API adds the three summary columns automatically on startup; `migrations/005_detection_insights.sql` documents the same schema change.

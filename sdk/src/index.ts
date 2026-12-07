@@ -48,12 +48,14 @@ export class SmartBrainClient {
   async biometricConsent(): Promise<BiometricConsent> { return this.request<BiometricConsent>("/api/v1/biometric-consent"); }
   async grantBiometricConsent(): Promise<BiometricConsent> { return this.request<BiometricConsent>("/api/v1/biometric-consent", { method: "PUT", body: JSON.stringify({ consent: true, consent_version: "2026-12-06-v1" }) }); }
   async revokeBiometricConsent(): Promise<BiometricConsent> { return this.request<BiometricConsent>("/api/v1/biometric-consent", { method: "DELETE" }); }
-  async recognize(imageUrl: string): Promise<RecognitionResponse> {
-    return this.request<RecognitionResponse>("/api/v1/recognitions", { method: "POST", body: JSON.stringify({ image_url: imageUrl }) });
+  async recognize(image: Blob): Promise<RecognitionResponse> {
+    const form = new FormData();
+    form.append("file", image, "upload");
+    return this.request<RecognitionResponse>("/api/v1/recognitions", { method: "POST", body: form });
   }
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const headers = new Headers(init.headers);
-    headers.set("Content-Type", "application/json");
+    if (init.body && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
     if (this.token) headers.set("Authorization", `Bearer ${this.token}`);
     const response = await fetch(new URL(path, this.options.baseUrl), { ...init, headers });
     const payload: unknown = await response.json().catch(() => ({}));

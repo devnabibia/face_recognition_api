@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"strings"
@@ -24,6 +25,7 @@ type credentials struct { Name string `json:"name"`; Email string `json:"email"`
 func New(cfg config.Config, db *pgxpool.Pool) http.Handler {
 	s:=&Server{cfg:cfg,db:db,mux:http.NewServeMux()}
 	s.mux.HandleFunc("GET /health",s.health)
+	s.mux.HandleFunc("GET /health/details",s.healthDetails)
 	s.mux.HandleFunc("POST /api/v1/auth/register",s.register)
 	s.mux.HandleFunc("POST /api/v1/auth/login",s.login)
 	s.mux.Handle("GET /api/v1/profile",s.requireAuth(http.HandlerFunc(s.profile)))
@@ -60,6 +62,19 @@ func (s *Server) health(w http.ResponseWriter,r *http.Request) {
 		}
 	}
 	writeJSON(w,200,map[string]string{"status":"ok","service":"smartbrain-api","database":"online","detector":detectorStatus})
+}
+func (s *Server) healthDetails(w http.ResponseWriter,r *http.Request) {
+ databaseStatus := "online"
+ if err:=s.db.Ping(r.Context()); err!=nil { databaseStatus="offline" }
+ detectorStatus := "offline"
+ ctx,cancel := context.WithTimeout(r.Context(),2*time.Second)
+ defer cancel()
+ req,err := http.NewRequestWithContext(ctx,http.MethodGet,strings.TrimRight(s.cfg.RecognitionURL,"/")+"/health",nil)
+ if err==nil {
+  client:=http.Client{Timeout:2*time.Second}
+  if resp,requestErr:=client.Do(req); requestErr==nil { resp.Body.Close(); if resp.StatusCode>=200 && resp.StatusCode<300 { detectorStatus="online" } }
+ }
+ writeJSON(w,200,map[string]string{"api":"online","database":databaseStatus,"detector":detectorStatus})
 }
 func decode(w http.ResponseWriter,r *http.Request,dst any) error { dec:=json.NewDecoder(http.MaxBytesReader(w,r.Body,2<<20)); dec.DisallowUnknownFields(); return dec.Decode(dst) }
 func (s *Server) register(w http.ResponseWriter,r *http.Request) {
@@ -127,41 +142,68 @@ type recognitionEvent struct {
  ID int64 `json:"id"`
  Provider string `json:"provider"`
  Status string `json:"status"`
+ FaceCount int `json:"face_count"`
+ ImageWidth int `json:"image_width"`
+ ImageHeight int `json:"image_height"`
  CreatedAt time.Time `json:"created_at"`
 }
 func (s *Server) history(w http.ResponseWriter, r *http.Request) {
- rows, err := s.db.Query(r.Context(), `SELECT id, provider, status, created_at FROM recognition_events WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50`, userID(r))
+ rows, err := s.db.Query(r.Context(), `SELECT id, provider, status, face_count, image_width, image_height, created_at FROM recognition_events WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100`, userID(r))
  if err != nil { fail(w, 500, "could not load recognition history"); return }
  defer rows.Close()
  events := make([]recognitionEvent, 0)
  for rows.Next() {
   var event recognitionEvent
-  if err := rows.Scan(&event.ID, &event.Provider, &event.Status, &event.CreatedAt); err != nil { fail(w, 500, "could not load recognition history"); return }
+  if err := rows.Scan(&event.ID, &event.Provider, &event.Status, &event.FaceCount, &event.ImageWidth, &event.ImageHeight, &event.CreatedAt); err != nil { fail(w, 500, "could not load recognition history"); return }
   events = append(events, event)
  }
  if err := rows.Err(); err != nil { fail(w, 500, "could not load recognition history"); return }
  writeJSON(w, 200, map[string]any{"events": events})
 }
+const maxRecognitionImageBytes = 10 << 20
+
 func (s *Server) recognize(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		ImageURL string `json:"image_url"`
-	}
-	if err := decode(w, r, &in); err != nil || strings.TrimSpace(in.ImageURL) == "" {
-		fail(w, 400, "image_url is required")
+	r.Body = http.MaxBytesReader(w, r.Body, maxRecognitionImageBytes+(1<<20))
+	reader, err := r.MultipartReader()
+	if err != nil {
+		fail(w, 400, "upload an image using multipart form field 'file'")
 		return
 	}
+	part, err := reader.NextPart()
+	if err != nil || part.FormName() != "file" || part.FileName() == "" {
+		fail(w, 400, "image file is required")
+		return
+	}
+	defer part.Close()
+	imageBytes, err := io.ReadAll(io.LimitReader(part, maxRecognitionImageBytes+1))
+	if err != nil {
+		fail(w, 400, "could not read uploaded image")
+		return
+	}
+	if len(imageBytes) == 0 {
+		fail(w, 400, "image file is empty")
+		return
+	}
+	if len(imageBytes) > maxRecognitionImageBytes {
+		fail(w, 413, "image exceeds the 10 MB limit")
+		return
+	}
+	contentType := strings.Split(http.DetectContentType(imageBytes), ";")[0]
+	switch contentType {
+	case "image/jpeg", "image/png", "image/webp":
+	default:
+		fail(w, 415, "unsupported image type; upload a JPG, PNG or WebP file")
+		return
+	}
+
 	client, err := recognition.New(s.cfg.RecognitionURL)
 	if err != nil {
 		fail(w, 503, "OpenCV detection worker is not configured")
 		return
 	}
-	result, err := client.Analyze(r.Context(), strings.TrimSpace(in.ImageURL))
+	result, err := client.AnalyzeImage(r.Context(), imageBytes, contentType)
 	if err != nil {
-		if strings.Contains(err.Error(), "image_url") || strings.Contains(err.Error(), "private image") {
-			fail(w, 400, err.Error())
-			return
-		}
-		fail(w, 502, "face-recognition provider request failed")
+		fail(w, 502, "face-detection worker request failed")
 		return
 	}
 
@@ -172,8 +214,8 @@ func (s *Server) recognize(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	if _, err = tx.Exec(r.Context(),
-		`INSERT INTO recognition_events(user_id, provider, status) VALUES($1, 'opencv', 'completed')`,
-		userID(r)); err != nil {
+		`INSERT INTO recognition_events(user_id, provider, status, face_count, image_width, image_height) VALUES($1, 'opencv', 'completed', $2, $3, $4)`,
+		userID(r), len(result.Faces), result.ImageWidth, result.ImageHeight); err != nil {
 		fail(w, 500, "could not save recognition result")
 		return
 	}
@@ -189,6 +231,9 @@ func (s *Server) recognize(w http.ResponseWriter, r *http.Request) {
 		"provider":       "opencv",
 		"faces_detected": len(result.Faces),
 		"faces":          result.Faces,
+		"image_width":    result.ImageWidth,
+		"image_height":   result.ImageHeight,
+		"model":           result.Model,
 	})
 }
 func (s *Server) cors(next http.Handler) http.Handler { allowed:=map[string]bool{}; for _,v:=range strings.Split(s.cfg.AllowedOrigins,","){ allowed[strings.TrimSpace(v)]=true }; return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request) {

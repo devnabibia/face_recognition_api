@@ -1,59 +1,57 @@
-import ipaddress
-import socket
-import urllib.error
-import urllib.parse
-import urllib.request
 import cv2
 import numpy as np
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, HttpUrl
+from fastapi import FastAPI, HTTPException, Request
 
-app=FastAPI(title="SmartBrain OpenCV Face Detector")
-detector=cv2.CascadeClassifier(cv2.data.haarcascades+"haarcascade_frontalface_default.xml")
-class DetectRequest(BaseModel):
- image_url: HttpUrl
+app = FastAPI(title="SmartBrain OpenCV Face Detector")
+detector = cv2.CascadeClassifier(
+    cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+)
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
+ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/png", "image/webp"}
 
-class NoRedirect(urllib.request.HTTPRedirectHandler):
- def redirect_request(self,req,fp,code,msg,headers,newurl): return None
-
-def get_image(raw):
- u=urllib.parse.urlparse(raw)
- if u.scheme!="https" or not u.hostname or u.username or u.password:
-  raise HTTPException(400,"A public HTTPS image URL is required")
- try:
-  addresses=socket.getaddrinfo(u.hostname,443,type=socket.SOCK_STREAM)
-  if not addresses: raise HTTPException(400,"Image host could not be resolved")
-  for item in addresses:
-   if not ipaddress.ip_address(item[4][0]).is_global:
-    raise HTTPException(400,"Private image hosts are not allowed")
- except socket.gaierror:
-  raise HTTPException(400,"Image host could not be resolved")
- req=urllib.request.Request(raw,headers={"User-Agent":"SmartBrain-OpenCV/1.0"})
- try:
-  with urllib.request.build_opener(NoRedirect).open(req,timeout=12) as res:
-   if not res.headers.get("Content-Type","").lower().startswith("image/"):
-    raise HTTPException(415,"URL must return an image")
-   data=res.read(10*1024*1024+1)
-   if len(data)>10*1024*1024: raise HTTPException(413,"Image exceeds 10 MB")
-   return data
- except HTTPException: raise
- except (urllib.error.URLError,TimeoutError,OSError):
-  raise HTTPException(400,"Could not download image")
 
 @app.get("/health")
 def health():
- if detector.empty(): raise HTTPException(503,"OpenCV model unavailable")
- return {"status":"ok","provider":"opencv-haar"}
+    if detector.empty():
+        raise HTTPException(503, "OpenCV model unavailable")
+    return {"status": "ok", "provider": "opencv-haar"}
+
 
 @app.post("/detect")
-def detect(payload:DetectRequest):
- if detector.empty(): raise HTTPException(503,"OpenCV model unavailable")
- raw=get_image(str(payload.image_url))
- image=cv2.imdecode(np.frombuffer(raw,dtype=np.uint8),cv2.IMREAD_COLOR)
- if image is None: raise HTTPException(415,"Unsupported image")
- h,w=image.shape[:2]
- if w<32 or h<32 or w*h>25000000: raise HTTPException(413,"Image dimensions outside supported limits")
- gray=cv2.cvtColor(image,cv2.COLOR_BGR2GRAY)
- boxes=detector.detectMultiScale(gray,scaleFactor=1.1,minNeighbors=5,minSize=(24,24))
- faces=[{"top_row":round(float(y)/h,6),"left_col":round(float(x)/w,6),"bottom_row":round(float(y+bh)/h,6),"right_col":round(float(x+bw)/w,6)} for x,y,bw,bh in boxes]
- return {"faces":faces}
+async def detect(request: Request):
+    if detector.empty():
+        raise HTTPException(503, "OpenCV model unavailable")
+    content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if content_type not in ALLOWED_CONTENT_TYPES:
+        raise HTTPException(415, "Upload a JPG, PNG or WebP image")
+
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw.extend(chunk)
+        if len(raw) > MAX_IMAGE_BYTES:
+            raise HTTPException(413, "Image exceeds 10 MB")
+
+    if not raw:
+        raise HTTPException(400, "Image file is empty")
+    image = cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
+    if image is None:
+        raise HTTPException(415, "The uploaded file is not a supported image")
+
+    height, width = image.shape[:2]
+    if width < 32 or height < 32 or width * height > 25_000_000:
+        raise HTTPException(413, "Image dimensions outside supported limits")
+
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    boxes = detector.detectMultiScale(
+        gray, scaleFactor=1.1, minNeighbors=5, minSize=(24, 24)
+    )
+    faces = [
+        {
+            "top_row": round(float(y) / height, 6),
+            "left_col": round(float(x) / width, 6),
+            "bottom_row": round(float(y + box_height) / height, 6),
+            "right_col": round(float(x + box_width) / width, 6),
+        }
+        for x, y, box_width, box_height in boxes
+    ]
+    return {"faces": faces, "image_width": width, "image_height": height, "model": "opencv-haar-cascade"}
