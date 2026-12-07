@@ -25,6 +25,7 @@ type credentials struct { Name string `json:"name"`; Email string `json:"email"`
 func New(cfg config.Config, db *pgxpool.Pool) http.Handler {
 	s:=&Server{cfg:cfg,db:db,mux:http.NewServeMux()}
 	s.mux.HandleFunc("GET /health",s.health)
+	s.mux.HandleFunc("GET /health/details",s.healthDetails)
 	s.mux.HandleFunc("POST /api/v1/auth/register",s.register)
 	s.mux.HandleFunc("POST /api/v1/auth/login",s.login)
 	s.mux.Handle("GET /api/v1/profile",s.requireAuth(http.HandlerFunc(s.profile)))
@@ -61,6 +62,19 @@ func (s *Server) health(w http.ResponseWriter,r *http.Request) {
 		}
 	}
 	writeJSON(w,200,map[string]string{"status":"ok","service":"smartbrain-api","database":"online","detector":detectorStatus})
+}
+func (s *Server) healthDetails(w http.ResponseWriter,r *http.Request) {
+ databaseStatus := "online"
+ if err:=s.db.Ping(r.Context()); err!=nil { databaseStatus="offline" }
+ detectorStatus := "offline"
+ ctx,cancel := context.WithTimeout(r.Context(),2*time.Second)
+ defer cancel()
+ req,err := http.NewRequestWithContext(ctx,http.MethodGet,strings.TrimRight(s.cfg.RecognitionURL,"/")+"/health",nil)
+ if err==nil {
+  client:=http.Client{Timeout:2*time.Second}
+  if resp,requestErr:=client.Do(req); requestErr==nil { resp.Body.Close(); if resp.StatusCode>=200 && resp.StatusCode<300 { detectorStatus="online" } }
+ }
+ writeJSON(w,200,map[string]string{"api":"online","database":databaseStatus,"detector":detectorStatus})
 }
 func decode(w http.ResponseWriter,r *http.Request,dst any) error { dec:=json.NewDecoder(http.MaxBytesReader(w,r.Body,2<<20)); dec.DisallowUnknownFields(); return dec.Decode(dst) }
 func (s *Server) register(w http.ResponseWriter,r *http.Request) {
