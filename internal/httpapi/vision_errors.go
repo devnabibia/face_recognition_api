@@ -1,6 +1,9 @@
 package httpapi
 
-import "errors"
+import (
+	"errors"
+	"net/http"
+)
 
 var (
 	errInvalidVisionUpload = errors.New("invalid upload")
