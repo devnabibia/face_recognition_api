@@ -172,3 +172,21 @@ The Python worker is split into independent analyzer modules:
 - `analyzers/quality.py` calculates explainable brightness, contrast and sharpness heuristics.
 
 CPU-bound image work runs in a thread pool so an individual analysis does not block the FastAPI event loop. Worker responses are marked `no-store`, include a request ID, and use generic error messages for unexpected failures. The worker test suite checks image decoding, invalid inputs and quality output. New capabilities should be added as separate analyzers with independent tests and API routes rather than expanding the face detector into one tightly coupled module.
+
+## Vision studio capabilities
+
+The Vision Studio exposes three independent analysis modes:
+
+- **Face detection:** OpenCV Haar-cascade face-region detection. It does not identify people.
+- **Object detection:** OpenCV DNN with the pretrained MobileNet-SSD VOC model. The model recognizes a limited set of 20 common VOC classes (for example people, cars, bicycles, dogs and bottles); it is not a general-purpose detector for every object.
+- **Document OCR:** Tesseract OCR extracts visible text and word-level boxes from receipts, forms and document photos. OCR can make mistakes, especially on blurred, skewed or low-contrast images. Users should review extracted text before relying on it.
+
+The Docker worker image installs Tesseract and downloads the MobileNet-SSD model files during image build. The object detector is reported as unavailable rather than returning fabricated results if model files are missing. The OCR engine is independently checked by the worker health endpoint.
+
+## Vision analytics and data handling
+
+The authenticated Go API records account-scoped analysis metadata for object detection and OCR: capability, result count, image dimensions, processing duration and timestamp. Extracted OCR text, original images and object crops are not written to PostgreSQL. OCR text is returned only in the immediate API response. The account export includes vision analysis summaries but excludes extracted text. Users can inspect their combined face/object/OCR activity and export a local CSV from the Activity page.
+
+The worker uses one shared image decoder with a 10 MB byte limit and 25-megapixel limit. CPU-heavy processing is dispatched off the FastAPI event loop. Worker responses use no-store cache headers and a request ID. The Python test suite runs in CI alongside Go, SDK and web checks.
+
+The object detector uses the [MobileNet-SSD VOC implementation](https://github.com/chuanqi305/MobileNet-SSD), whose published model is evaluated on VOC0712. Its class coverage and accuracy are limited by that training dataset; do not treat detections as ground truth or use them as the sole basis for consequential decisions.
