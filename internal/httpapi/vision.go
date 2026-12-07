@@ -55,7 +55,7 @@ func (s *Server) detectObjects(w http.ResponseWriter, r *http.Request) {
 		writeVisionUploadError(w, err)
 		return
 	}
-	client, err := recognition.New(s.cfg.RecognitionURL)
+	client, err := recognition.NewWithKey(s.cfg.RecognitionURL, s.cfg.WorkerAPIKey)
 	if err != nil {
 		fail(w, 503, "vision worker is not configured")
 		return
@@ -79,7 +79,7 @@ func (s *Server) extractImageText(w http.ResponseWriter, r *http.Request) {
 		writeVisionUploadError(w, err)
 		return
 	}
-	client, err := recognition.New(s.cfg.RecognitionURL)
+	client, err := recognition.NewWithKey(s.cfg.RecognitionURL, s.cfg.WorkerAPIKey)
 	if err != nil {
 		fail(w, 503, "vision worker is not configured")
 		return
