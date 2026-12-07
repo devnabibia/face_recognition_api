@@ -200,7 +200,7 @@ func (s *Server) recognize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	client, err := recognition.New(s.cfg.RecognitionURL)
+	client, err := recognition.NewWithKey(s.cfg.RecognitionURL, s.cfg.WorkerAPIKey)
 	if err != nil {
 		fail(w, 503, "OpenCV detection worker is not configured")
 		return
