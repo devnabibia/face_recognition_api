@@ -35,9 +35,14 @@ type Result struct {
  Quality ImageQuality `json:"quality"`
 }
 
-func New(endpoint string) (*Client,error) { return NewWithKey(endpoint, "") }
+func New(endpoint string) (*Client,error) { return newClient(endpoint, "") }
 
 func NewWithKey(endpoint, apiKey string) (*Client,error) {
+	if strings.TrimSpace(apiKey) == "" { return nil, errors.New("vision worker API key is not configured") }
+	return newClient(endpoint, apiKey)
+}
+
+func newClient(endpoint, apiKey string) (*Client,error) {
  endpoint=strings.TrimRight(strings.TrimSpace(endpoint),"/")
  u,err:=url.ParseRequestURI(endpoint)
  if err!=nil || (u.Scheme!="http" && u.Scheme!="https") || u.Host=="" { return nil,errors.New("OpenCV service URL must be a valid HTTP(S) URL") }
