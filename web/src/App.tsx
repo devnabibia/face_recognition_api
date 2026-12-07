@@ -198,7 +198,7 @@ function App() {
       const form=new FormData(); form.append("file",imageFile);
       const data=await request<Detection>("/api/v1/recognitions",{method:"POST",body:form});
       setResult(data);
-      setNotice("Analysis completed. The uploaded image was processed without being stored.");
+      setNotice("Analysis completed. The uploaded image was processed for this request and is not retained.");
       await Promise.all([loadProfile(),loadHistory()]);
     } catch(err){setError(err instanceof Error?err.message:"Could not analyze this image.");}
     finally{setBusy(false);}
