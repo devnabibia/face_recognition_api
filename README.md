@@ -73,7 +73,7 @@ npm run build
 
 ## Detection worker
 
-The worker accepts a multipart image file upload (JPG, PNG or WebP, up to 10 MB) and returns normalized face bounding boxes. Images are processed for each request and are not retained in persistent storage. It does not identify real-world identity or match faces against a gallery. Haar-cascade detection is a lightweight baseline and can miss faces or return false positives depending on image quality, angle and lighting.
+The worker accepts raw JPG, PNG or WebP image bytes from the authenticated Go API (up to 10 MB) and returns normalized face bounding boxes. Images are processed for each request and are not retained in persistent storage. It does not identify real-world identity or match faces against a gallery. Haar-cascade detection is a lightweight baseline and can miss faces or return false positives depending on image quality, angle and lighting.
 
 ## Important product boundary and roadmap
 
