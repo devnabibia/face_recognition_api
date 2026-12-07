@@ -1,6 +1,7 @@
 package recognition
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -39,7 +40,7 @@ func TestDetectObjectsUsesObjectWorkerRoute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := client.DetectObjects(t.Context(), []byte("image"), "image/png")
+	result, err := client.DetectObjects(context.Background(), []byte("image"), "image/png")
 	if err != nil {
 		t.Fatal(err)
 	}
