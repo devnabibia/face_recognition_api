@@ -75,3 +75,5 @@ html[data-theme="light"] .help-panel{color:#1b3045;border-color:#e1e8ef}html[dat
 .result-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:12px 13px;border-bottom:1px solid #263b42}.result-actions small{font-size:10px;color:#91a3b9}
 html[data-theme="light"] .weekly-chart{background:#fff;border-color:#d8e2ec}html[data-theme="light"] .weekly-day b{color:#1b3045}
 @media(max-width:650px){.weekly-chart{gap:6px;padding:14px 10px}.weekly-bar-track{height:64px;width:min(100%,30px)}.weekly-day small{font-size:9px}.result-actions{align-items:flex-start;flex-direction:column}}
+
+.weekly-summary{display:flex;gap:12px;margin:-3px 0 10px}.weekly-summary>span{display:flex;align-items:baseline;gap:7px;padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:#102034}.weekly-summary b{font:700 14px 'DM Mono';color:var(--cyan)}.weekly-summary small{font-size:10px;color:var(--muted)}html[data-theme="light"] .weekly-summary>span{background:#fff;border-color:#d8e2ec}@media(max-width:650px){.weekly-summary{flex-wrap:wrap}.weekly-summary>span{flex:1;min-width:140px}}
