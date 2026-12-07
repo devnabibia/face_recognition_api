@@ -51,6 +51,28 @@ func (s *Server) exportAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	visionRows, err := s.db.Query(r.Context(), `SELECT capability,result_count,image_width,image_height,processing_ms,created_at::text FROM vision_events WHERE user_id=$1 ORDER BY created_at DESC`, id)
+	if err != nil {
+		fail(w, 500, "could not export account")
+		return
+	}
+	defer visionRows.Close()
+	visionHistory := make([]map[string]any, 0)
+	for visionRows.Next() {
+		var capability, created string
+		var resultCount, width, height int
+		var processingMS int64
+		if err := visionRows.Scan(&capability, &resultCount, &width, &height, &processingMS, &created); err != nil {
+			fail(w, 500, "could not export account")
+			return
+		}
+		visionHistory = append(visionHistory, map[string]any{"capability": capability, "result_count": resultCount, "image_width": width, "image_height": height, "processing_ms": processingMS, "created_at": created})
+	}
+	if err := visionRows.Err(); err != nil {
+		fail(w, 500, "could not export account")
+		return
+	}
+
 	security, err := s.db.Query(r.Context(), `SELECT event_type,created_at::text FROM security_events WHERE user_id=$1 ORDER BY created_at DESC`, id)
 	if err != nil {
 		fail(w, 500, "could not export account")
@@ -132,6 +154,7 @@ func (s *Server) exportAccount(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"profile": profile,
 		"recognition_history": events,
+		"vision_history": visionHistory,
 		"security_events": securityEvents,
 		"sessions": sessionHistory,
 		"biometric_consent": consent,
