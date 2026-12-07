@@ -91,6 +91,7 @@ Before any biometric matching is added, the project needs a documented lawful ba
 - Use managed PostgreSQL with TLS, backups and least-privilege credentials.
 - Set a unique high-entropy `JWT_SECRET`; never commit production secrets.
 - Set exact frontend origins in `ALLOWED_ORIGINS` and comma-separated administrator emails in `ADMIN_EMAILS`.
+- Set the same high-entropy secret in API `VISION_WORKER_API_KEY` and worker `WORKER_API_KEY`. Worker analysis routes reject requests without the shared bearer key; its health endpoint reports unavailable until the key is configured.
 - Put the API behind HTTPS and enforce request/image limits at ingress.
 - Authentication endpoints are protected by a per-process IP rate limiter (10 attempts/minute); use an edge/WAF or shared rate-limit store for multi-instance deployments.
 - Security headers are applied to API responses. The API records successful registration, failed sign-in attempts for known accounts, repeated-failure alerts, session revocations and administrator account-status changes. The admin dashboard exposes aggregate metrics, CSV export, and suspend/reactivate controls for standard accounts. Administrator accounts cannot be suspended through this endpoint. Account status is checked on authenticated API requests, so suspending an account also blocks its existing bearer token. Failed sign-in events are scoped to known accounts; unknown emails receive the same generic authentication error to reduce account enumeration. Device-session records store the connecting IP address and user-agent so account owners can review signed-in devices. The in-memory rate limiter is per instance: use an edge/WAF or shared rate-limit store for multi-instance deployments.
@@ -194,3 +195,8 @@ The authenticated Go API records account-scoped analysis metadata for object det
 The worker uses one shared image decoder with a 10 MB byte limit and 25-megapixel limit. CPU-heavy processing is dispatched off the FastAPI event loop. Worker responses use no-store cache headers and a request ID. The Python test suite runs in CI alongside Go, SDK and web checks.
 
 The object detector uses the [MobileNet-SSD VOC implementation](https://github.com/chuanqi305/MobileNet-SSD), whose published model is evaluated on VOC0712. Its class coverage and accuracy are limited by that training dataset; do not treat detections as ground truth or use them as the sole basis for consequential decisions.
+
+
+## Private worker communication
+
+The Python worker's analysis routes are not public APIs. They require a bearer key shared only between the Go API and the worker. Configure the same randomly generated secret as `VISION_WORKER_API_KEY` on the Go API and `WORKER_API_KEY` on the worker. Keep it out of the frontend, source control, logs and user-facing error messages. The worker health endpoint remains public for service monitoring but reports a failed readiness status if the shared key is missing.
