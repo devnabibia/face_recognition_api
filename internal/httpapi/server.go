@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"strings"
@@ -142,26 +143,50 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request) {
  if err := rows.Err(); err != nil { fail(w, 500, "could not load recognition history"); return }
  writeJSON(w, 200, map[string]any{"events": events})
 }
+const maxRecognitionImageBytes = 10 << 20
+
 func (s *Server) recognize(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		ImageURL string `json:"image_url"`
-	}
-	if err := decode(w, r, &in); err != nil || strings.TrimSpace(in.ImageURL) == "" {
-		fail(w, 400, "image_url is required")
+	r.Body = http.MaxBytesReader(w, r.Body, maxRecognitionImageBytes+(1<<20))
+	reader, err := r.MultipartReader()
+	if err != nil {
+		fail(w, 400, "upload an image using multipart form field 'file'")
 		return
 	}
+	part, err := reader.NextPart()
+	if err != nil || part.FormName() != "file" || part.FileName() == "" {
+		fail(w, 400, "image file is required")
+		return
+	}
+	defer part.Close()
+	imageBytes, err := io.ReadAll(io.LimitReader(part, maxRecognitionImageBytes+1))
+	if err != nil {
+		fail(w, 400, "could not read uploaded image")
+		return
+	}
+	if len(imageBytes) == 0 {
+		fail(w, 400, "image file is empty")
+		return
+	}
+	if len(imageBytes) > maxRecognitionImageBytes {
+		fail(w, 413, "image exceeds the 10 MB limit")
+		return
+	}
+	contentType := strings.Split(http.DetectContentType(imageBytes), ";")[0]
+	switch contentType {
+	case "image/jpeg", "image/png", "image/webp":
+	default:
+		fail(w, 415, "unsupported image type; upload a JPG, PNG or WebP file")
+		return
+	}
+
 	client, err := recognition.New(s.cfg.RecognitionURL)
 	if err != nil {
 		fail(w, 503, "OpenCV detection worker is not configured")
 		return
 	}
-	result, err := client.Analyze(r.Context(), strings.TrimSpace(in.ImageURL))
+	result, err := client.AnalyzeImage(r.Context(), imageBytes, contentType)
 	if err != nil {
-		if strings.Contains(err.Error(), "image_url") || strings.Contains(err.Error(), "private image") {
-			fail(w, 400, err.Error())
-			return
-		}
-		fail(w, 502, "face-recognition provider request failed")
+		fail(w, 502, "face-detection worker request failed")
 		return
 	}
 
