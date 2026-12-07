@@ -10,6 +10,7 @@ def extract_text(image, max_chars=30000):
         timeout=15,
     )
     words = []
+    lines = {}
     for index, raw_text in enumerate(data.get("text", [])):
         value = str(raw_text).strip()
         if not value:
@@ -20,7 +21,7 @@ def extract_text(image, max_chars=30000):
             continue
         if confidence < 0:
             continue
-        words.append({
+        word = {
             "text": value[:200],
             "confidence": round(confidence / 100, 3),
             "box": {
@@ -29,8 +30,14 @@ def extract_text(image, max_chars=30000):
                 "width": int(data["width"][index]),
                 "height": int(data["height"][index]),
             },
-        })
-    text = " ".join(word["text"] for word in words)[:max_chars]
+        }
+        words.append(word)
+        line_key = tuple(
+            data.get(field, [0] * len(data["text"]))[index]
+            for field in ("page_num", "block_num", "par_num", "line_num")
+        )
+        lines.setdefault(line_key, []).append(value)
+    text = "\n".join(" ".join(lines[key]) for key in sorted(lines))[:max_chars]
     return {
         "text": text,
         "word_count": len(words),
