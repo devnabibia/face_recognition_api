@@ -54,4 +54,4 @@ async def detect(request: Request):
         }
         for x, y, box_width, box_height in boxes
     ]
-    return {"faces": faces}
+    return {"faces": faces, "image_width": width, "image_height": height, "model": "opencv-haar-cascade"}
