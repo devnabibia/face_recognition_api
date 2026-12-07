@@ -1,6 +1,6 @@
 # SmartBrain — Face Analysis Workspace
 
-SmartBrain is a web workspace backed by a Go API, PostgreSQL and a self-hosted OpenCV worker. The workspace provides consent-first **face detection** and lightweight **image-quality insights**: locate face regions and inspect basic brightness, contrast and sharpness measurements. It does not identify a person, verify identity, or match a face to an enrolled identity.
+SmartBrain is a modular computer-vision workspace backed by a Go API, PostgreSQL and a self-hosted Python worker. It provides face-region detection, common-object detection, document OCR and lightweight image-quality insights. Face detection does not identify a person, verify identity, or match a face to an enrolled identity.
 
 ## Product components
 
@@ -56,6 +56,10 @@ The Compose setup initializes PostgreSQL using `migrations/001_init.sql`.
 | GET | `/api/v1/admin/export/users.csv` | Admin bearer token | Export account records as CSV |
 | GET | `/api/v1/recognitions` | Bearer token | Read the latest 100 recognition events with face counts and image dimensions for the signed-in user |
 | POST | `/api/v1/recognitions` | Bearer token | Detect faces in a multipart image file upload (`file` field; JPG, PNG or WebP; max 10 MB) |
+| POST | `/api/v1/vision/objects` | Bearer token | Detect supported VOC object classes; persist summary metadata only |
+| POST | `/api/v1/vision/ocr` | Bearer token | Extract document text; return text to the caller without storing it |
+| GET | `/api/v1/vision/events` | Bearer token | Read the signed-in user's object/OCR analysis summaries |
+| GET | `/api/v1/vision/analytics` | Bearer token | Read account-scoped totals, average processing time and daily activity |
 
 Passwords must be 8–72 characters. Password hashes are never returned. Access tokens expire after 24 hours.
 
