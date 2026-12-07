@@ -1,6 +1,6 @@
 import cv2
 import numpy as np
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, HTTPException, Request
 
 app = FastAPI(title="SmartBrain OpenCV Face Detector")
 detector = cv2.CascadeClassifier(
@@ -18,21 +18,21 @@ def health():
 
 
 @app.post("/detect")
-async def detect(file: UploadFile = File(...)):
+async def detect(request: Request):
     if detector.empty():
         raise HTTPException(503, "OpenCV model unavailable")
-    if file.content_type not in ALLOWED_CONTENT_TYPES:
+    content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if content_type not in ALLOWED_CONTENT_TYPES:
         raise HTTPException(415, "Upload a JPG, PNG or WebP image")
 
-    try:
-        raw = await file.read(MAX_IMAGE_BYTES + 1)
-    finally:
-        await file.close()
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw.extend(chunk)
+        if len(raw) > MAX_IMAGE_BYTES:
+            raise HTTPException(413, "Image exceeds 10 MB")
 
     if not raw:
         raise HTTPException(400, "Image file is empty")
-    if len(raw) > MAX_IMAGE_BYTES:
-        raise HTTPException(413, "Image exceeds 10 MB")
     image = cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
     if image is None:
         raise HTTPException(415, "The uploaded file is not a supported image")
