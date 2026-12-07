@@ -12,7 +12,7 @@ type uploadRoundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f uploadRoundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func TestAnalyzeImageSendsMultipartImage(t *testing.T) {
+func TestAnalyzeImageSendsRawImageBytes(t *testing.T) {
 	client, err := New("http://opencv:8090")
 	if err != nil {
 		t.Fatal(err)
