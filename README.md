@@ -54,7 +54,7 @@ The Compose setup initializes PostgreSQL using `migrations/001_init.sql`.
 | PATCH | `/api/v1/admin/users/{id}/status` | Admin bearer token | Suspend or reactivate a standard account |
 | GET | `/api/v1/admin/export/users.csv` | Admin bearer token | Export account records as CSV |
 | GET | `/api/v1/recognitions` | Bearer token | Read the latest 50 recognition events for the signed-in user |
-| POST | `/api/v1/recognitions` | Bearer token | Detect faces in a public HTTPS image URL |
+| POST | `/api/v1/recognitions` | Bearer token | Detect faces in a multipart image file upload (`file` field; JPG, PNG or WebP; max 10 MB) |
 
 Passwords must be 8–72 characters. Password hashes are never returned. Access tokens expire after 24 hours.
 
@@ -73,7 +73,7 @@ npm run build
 
 ## Detection worker
 
-The worker accepts a public HTTPS image URL, downloads at most 10 MB, and returns normalized face bounding boxes. It does not identify real-world identity or match faces against a gallery. Haar-cascade detection is a lightweight baseline and can miss faces or return false positives depending on image quality, angle and lighting.
+The worker accepts a multipart image file upload (JPG, PNG or WebP, up to 10 MB) and returns normalized face bounding boxes. Images are processed in memory and are not written to persistent storage. It does not identify real-world identity or match faces against a gallery. Haar-cascade detection is a lightweight baseline and can miss faces or return false positives depending on image quality, angle and lighting.
 
 ## Important product boundary and roadmap
 
@@ -116,7 +116,7 @@ The web client is configured as an installable Progressive Web App (PWA):
 - The mobile layout uses a compact bottom navigation, safe-area spacing and touch-sized controls.
 - The service worker caches the app shell for faster repeat launches. Authenticated API data and biometric images are deliberately not cached.
 
-The current face-analysis API still accepts public HTTPS image URLs only. Native camera capture/upload and offline recognition are not yet supported; the PWA does not claim otherwise. Camera access requires HTTPS and an explicit user action/permission. A future camera workflow must send captured images over an authenticated, size-limited upload endpoint and avoid storing them in the offline cache.
+The face-analysis API accepts authenticated image file uploads; images are processed in memory and are not cached by the PWA. Native camera capture and offline recognition are not supported. Camera access requires HTTPS and an explicit user action/permission.
 
 
 ## Simple workspace improvements
@@ -126,7 +126,7 @@ The web app includes a compact in-app activity notification panel, searchable an
 
 ## Workspace polish
 
-The analysis screen previews a supplied HTTPS image before submission, reports its pixel dimensions and warns when the preview is low resolution. Users must confirm they have permission and a lawful basis before submitting. This is a basic client-side quality hint, not a blur, lighting, authenticity or liveness assessment. Activity history can be exported as CSV, and a first-time onboarding note explains the workflow. Settings includes active device-session listing, per-device revocation and current-device sign-out. Session records are server-side and revocation invalidates the token. Camera capture/upload is also not implemented because the API currently accepts public HTTPS image URLs only.
+The analysis screen previews a selected local image file before submission, reports its pixel dimensions and warns when the preview is low resolution. JPG, PNG and WebP files up to 10 MB are accepted. Users must confirm they have permission and a lawful basis before submitting. The Go API validates the file signature and size, then forwards it to the OpenCV worker for in-memory processing; no image is persisted. Activity history can be exported as CSV, and a first-time onboarding note explains the workflow. Settings includes active device-session listing, per-device revocation and current-device sign-out. Session records are server-side and revocation invalidates the token. Camera capture is not implemented.
 
 
 ## Account privacy controls
