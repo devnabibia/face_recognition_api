@@ -52,6 +52,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build vision worker image
         run: docker build -t smartbrain-worker:test ./opencv-worker
+      - name: Verify model and OCR engine are available
+        run: docker run --rm --entrypoint python smartbrain-worker:test -c "import cv2, pytesseract; cv2.dnn.readNetFromCaffe('/app/models/MobileNetSSD_deploy.prototxt', '/app/models/mobilenet_iter_73000.caffemodel'); pytesseract.get_tesseract_version(); print('vision models ready')"
   typescript-sdk:
     runs-on: ubuntu-latest
     defaults:
