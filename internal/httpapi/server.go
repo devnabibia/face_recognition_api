@@ -234,6 +234,7 @@ func (s *Server) recognize(w http.ResponseWriter, r *http.Request) {
 		"image_width":    result.ImageWidth,
 		"image_height":   result.ImageHeight,
 		"model":           result.Model,
+		"quality":         result.Quality,
 	})
 }
 func (s *Server) cors(next http.Handler) http.Handler { allowed:=map[string]bool{}; for _,v:=range strings.Split(s.cfg.AllowedOrigins,","){ allowed[strings.TrimSpace(v)]=true }; return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request) {

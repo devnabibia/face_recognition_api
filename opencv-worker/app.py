@@ -42,6 +42,26 @@ async def detect(request: Request):
         raise HTTPException(413, "Image dimensions outside supported limits")
 
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    brightness = float(cv2.mean(gray)[0])
+    contrast = float(cv2.meanStdDev(gray)[1][0][0])
+    sharpness = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+    quality_notes = []
+    if brightness < 55:
+        quality_notes.append("Image may be too dark.")
+    elif brightness > 210:
+        quality_notes.append("Image may be overexposed.")
+    if contrast < 25:
+        quality_notes.append("Image has low contrast.")
+    if sharpness < 50:
+        quality_notes.append("Image may be soft or out of focus.")
+    quality = {
+        "brightness": round(brightness, 1),
+        "contrast": round(contrast, 1),
+        "sharpness": round(sharpness, 1),
+        "assessment": "needs_attention" if quality_notes else "looks_usable",
+        "notes": quality_notes,
+        "method": "grayscale-statistics-and-laplacian-variance",
+    }
     boxes = detector.detectMultiScale(
         gray, scaleFactor=1.1, minNeighbors=5, minSize=(24, 24)
     )
@@ -54,4 +74,4 @@ async def detect(request: Request):
         }
         for x, y, box_width, box_height in boxes
     ]
-    return {"faces": faces, "image_width": width, "image_height": height, "model": "opencv-haar-cascade"}
+    return {"faces": faces, "image_width": width, "image_height": height, "model": "opencv-haar-cascade", "quality": quality}
