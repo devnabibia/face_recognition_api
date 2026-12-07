@@ -58,6 +58,7 @@ func (c *Client) postImage(ctx context.Context, path string, image []byte, conte
 		return err
 	}
 	req.Header.Set("Content-Type", contentType)
+	if c.apiKey != "" { req.Header.Set("Authorization", "Bearer "+c.apiKey) }
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return fmt.Errorf("call vision worker: %w", err)
