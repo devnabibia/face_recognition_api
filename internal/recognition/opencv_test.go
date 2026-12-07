@@ -72,3 +72,9 @@ func TestExtractTextUsesOCRWorkerRoute(t *testing.T) {
 		t.Fatalf("unexpected OCR result: %+v", result)
 	}
 }
+
+func TestNewWithKeyRequiresSecret(t *testing.T) {
+	if _, err := NewWithKey("https://detector.example.com", ""); err == nil {
+		t.Fatal("expected missing worker key to be rejected")
+	}
+}
