@@ -37,7 +37,8 @@ The Compose setup initializes PostgreSQL using `migrations/001_init.sql`.
 
 | Method | Route | Authentication | Description |
 |---|---|---|---|
-| GET | `/health` | Public | API, database and OpenCV worker health |
+| GET | `/health` | Public | Readiness check for API and database |
+| GET | `/health/details` | Public | Independent API, database and OpenCV worker status |
 | POST | `/api/v1/auth/register` | Public | Create an account |
 | POST | `/api/v1/auth/login` | Public | Sign in |
 | GET | `/api/v1/profile` | Bearer token | Get the current user's profile and role |
@@ -138,7 +139,7 @@ The analysis screen previews a selected local image file before submission, repo
 
 ## Operational health
 
-The Go API's `GET /health` endpoint checks PostgreSQL and probes the configured Python worker's `/health` endpoint with a short timeout. The response reports database and detector status separately, so an unavailable dependency is visible without making the API health check hang. The frontend displays API, database and worker states individually.
+The Go API's `GET /health` endpoint is a readiness check. `GET /health/details` independently probes PostgreSQL and the configured Python worker's `/health` endpoint with short timeouts and always reports the API process as online when it can respond. The frontend displays API, database and worker states individually.
 
 ## Verification scope
 
