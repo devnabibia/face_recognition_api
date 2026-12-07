@@ -51,18 +51,24 @@ async def unexpected_error_handler(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"detail": "Image analysis failed"})
 
 
+def is_worker_authorized(expected: str, authorization: str) -> bool:
+    expected = expected.strip()
+    supplied = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
+    return bool(expected) and hmac.compare_digest(supplied.encode(), expected.encode())
+
+
 async def require_worker_key(request: Request):
     expected = os.getenv("WORKER_API_KEY", "").strip()
-    authorization = request.headers.get("authorization", "")
-    supplied = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
     if not expected:
         raise HTTPException(503, "Worker authentication is not configured")
-    if not hmac.compare_digest(supplied, expected):
+    if not is_worker_authorized(expected, request.headers.get("authorization", "")):
         raise HTTPException(401, "Worker authentication required")
 
 
 @app.get("/health")
 def health():
+    if not os.getenv("WORKER_API_KEY", "").strip():
+        raise HTTPException(503, "Worker authentication is not configured")
     if face_detector.empty():
         raise HTTPException(503, "OpenCV face model unavailable")
     capabilities = ["face_detection", "image_quality"]
