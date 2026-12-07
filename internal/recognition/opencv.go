@@ -19,7 +19,7 @@ type Face struct {
  BottomRow float64 `json:"bottom_row"`
  RightCol float64 `json:"right_col"`
 }
-type Result struct { Faces []Face `json:"faces"` }
+type Result struct { Faces []Face `json:"faces"`; ImageWidth int `json:"image_width"`; ImageHeight int `json:"image_height"`; Model string `json:"model"` }
 
 func New(endpoint string) (*Client,error) {
  endpoint=strings.TrimRight(strings.TrimSpace(endpoint),"/")
