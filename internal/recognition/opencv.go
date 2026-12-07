@@ -12,7 +12,7 @@ import (
  "time"
 )
 
-type Client struct { endpoint string; http *http.Client }
+type Client struct { endpoint string; http *http.Client; apiKey string }
 type Face struct {
  TopRow float64 `json:"top_row"`
  LeftCol float64 `json:"left_col"`
@@ -35,11 +35,18 @@ type Result struct {
  Quality ImageQuality `json:"quality"`
 }
 
-func New(endpoint string) (*Client,error) {
+func New(endpoint string) (*Client,error) { return newClient(endpoint, "") }
+
+func NewWithKey(endpoint, apiKey string) (*Client,error) {
+	if strings.TrimSpace(apiKey) == "" { return nil, errors.New("vision worker API key is not configured") }
+	return newClient(endpoint, apiKey)
+}
+
+func newClient(endpoint, apiKey string) (*Client,error) {
  endpoint=strings.TrimRight(strings.TrimSpace(endpoint),"/")
  u,err:=url.ParseRequestURI(endpoint)
  if err!=nil || (u.Scheme!="http" && u.Scheme!="https") || u.Host=="" { return nil,errors.New("OpenCV service URL must be a valid HTTP(S) URL") }
- return &Client{endpoint:endpoint,http:&http.Client{Timeout:30*time.Second}},nil
+ return &Client{endpoint:endpoint,http:&http.Client{Timeout:30*time.Second},apiKey:strings.TrimSpace(apiKey)},nil
 }
 func (c *Client) AnalyzeImage(ctx context.Context, image []byte, contentType string) (Result, error) {
 	if len(image) == 0 {
@@ -53,6 +60,7 @@ func (c *Client) AnalyzeImage(ctx context.Context, image []byte, contentType str
 		return Result{}, err
 	}
 	req.Header.Set("Content-Type", contentType)
+	if c.apiKey != "" { req.Header.Set("Authorization", "Bearer "+c.apiKey) }
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return Result{}, fmt.Errorf("call OpenCV service: %w", err)

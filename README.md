@@ -1,12 +1,12 @@
 # SmartBrain — Face Analysis Workspace
 
-SmartBrain is a web workspace backed by a Go API, PostgreSQL and a self-hosted OpenCV worker. The workspace provides consent-first **face detection** and lightweight **image-quality insights**: locate face regions and inspect basic brightness, contrast and sharpness measurements. It does not identify a person, verify identity, or match a face to an enrolled identity.
+SmartBrain is a modular computer-vision workspace backed by a Go API, PostgreSQL and a self-hosted Python worker. It provides face-region detection, common-object detection, document OCR and lightweight image-quality insights. Face detection does not identify a person, verify identity, or match a face to an enrolled identity.
 
 ## Product components
 
 - **Web app** — React + TypeScript + Vite dashboard with registration, sign-in, account overview, face-analysis screen, session activity and settings.
 - **API** — Go 1.23 REST service with PostgreSQL persistence, bcrypt authentication and signed 24-hour bearer tokens.
-- **Detection worker** — Python FastAPI + OpenCV Haar-cascade service for face-region detection.
+- **Vision worker** — Python FastAPI with modular OpenCV face/object analyzers, Tesseract OCR and shared image validation.
 - **SDK** — strict TypeScript client for authentication, profile and detection endpoints.
 - **Infrastructure** — Docker Compose for local development and GitHub Actions for Go, SDK and web build checks.
 
@@ -56,6 +56,10 @@ The Compose setup initializes PostgreSQL using `migrations/001_init.sql`.
 | GET | `/api/v1/admin/export/users.csv` | Admin bearer token | Export account records as CSV |
 | GET | `/api/v1/recognitions` | Bearer token | Read the latest 100 recognition events with face counts and image dimensions for the signed-in user |
 | POST | `/api/v1/recognitions` | Bearer token | Detect faces in a multipart image file upload (`file` field; JPG, PNG or WebP; max 10 MB) |
+| POST | `/api/v1/vision/objects` | Bearer token | Detect supported VOC object classes; persist summary metadata only |
+| POST | `/api/v1/vision/ocr` | Bearer token | Extract document text; return text to the caller without storing it |
+| GET | `/api/v1/vision/events` | Bearer token | Read the signed-in user's object/OCR analysis summaries |
+| GET | `/api/v1/vision/analytics` | Bearer token | Read account-scoped totals, average processing time and daily activity |
 
 Passwords must be 8–72 characters. Password hashes are never returned. Access tokens expire after 24 hours.
 
@@ -74,7 +78,7 @@ npm run build
 
 ## Detection worker
 
-The worker accepts raw JPG, PNG or WebP image bytes from the authenticated Go API (up to 10 MB) and returns normalized face bounding boxes. Images are processed for each request and are not retained in persistent storage. It does not identify real-world identity or match faces against a gallery. Haar-cascade detection is a lightweight baseline and can miss faces or return false positives depending on image quality, angle and lighting.
+The worker accepts raw JPG, PNG or WebP image bytes from the authenticated Go API (up to 10 MB). It exposes separate face, object and OCR routes, processes images in memory and does not retain source images. The face detector does not identify real-world identities or match faces against a gallery. Haar-cascade detection is a lightweight baseline and can miss faces or return false positives depending on image quality, angle and lighting.
 
 ## Important product boundary and roadmap
 
@@ -87,6 +91,7 @@ Before any biometric matching is added, the project needs a documented lawful ba
 - Use managed PostgreSQL with TLS, backups and least-privilege credentials.
 - Set a unique high-entropy `JWT_SECRET`; never commit production secrets.
 - Set exact frontend origins in `ALLOWED_ORIGINS` and comma-separated administrator emails in `ADMIN_EMAILS`.
+- Set the same high-entropy secret in API `VISION_WORKER_API_KEY` and worker `WORKER_API_KEY`. Worker analysis routes reject requests without the shared bearer key; its health endpoint reports unavailable until the key is configured.
 - Put the API behind HTTPS and enforce request/image limits at ingress.
 - Authentication endpoints are protected by a per-process IP rate limiter (10 attempts/minute); use an edge/WAF or shared rate-limit store for multi-instance deployments.
 - Security headers are applied to API responses. The API records successful registration, failed sign-in attempts for known accounts, repeated-failure alerts, session revocations and administrator account-status changes. The admin dashboard exposes aggregate metrics, CSV export, and suspend/reactivate controls for standard accounts. Administrator accounts cannot be suspended through this endpoint. Account status is checked on authenticated API requests, so suspending an account also blocks its existing bearer token. Failed sign-in events are scoped to known accounts; unknown emails receive the same generic authentication error to reduce account enumeration. Device-session records store the connecting IP address and user-agent so account owners can review signed-in devices. The in-memory rate limiter is per instance: use an edge/WAF or shared rate-limit store for multi-instance deployments.
@@ -143,7 +148,7 @@ The Go API's `GET /health` endpoint is a readiness check. `GET /health/details` 
 
 ## Verification scope
 
-GitHub Actions runs Go tests and vet, TypeScript SDK typechecking/build, and the Vite production build on pull requests and pushes to `main`. Automated browser end-to-end coverage and a full production biometric validation suite remain follow-up work.
+GitHub Actions runs Go tests and vet, Python worker tests, a full worker Docker build and model/OCR smoke test, TypeScript SDK typechecking/build, and the Vite production build on pull requests and pushes to `main`. Automated browser end-to-end coverage and a full production biometric validation suite remain follow-up work.
 
 
 ## Device sessions and privacy endpoints
@@ -161,3 +166,37 @@ Detection responses include the detected face count, normalized bounding boxes, 
 ## Image-quality insights
 
 Every face-analysis response includes a lightweight quality summary calculated in the OpenCV worker: grayscale brightness, contrast (standard deviation), and sharpness (Laplacian variance). The dashboard displays these measurements and simple heuristic flags for images that may be dark, overexposed, low-contrast or soft. These are explainable image statistics, not model confidence, not a calibrated quality score and not a guarantee that face detection will succeed. Measurements are calculated in memory; no additional image data is persisted.
+
+
+## Modular analysis worker architecture
+
+The Python worker is split into independent analyzer modules:
+
+- `analyzers/image.py` validates and decodes image bytes once, applying shared file-size and pixel-count limits.
+- `analyzers/faces.py` performs face-region detection only.
+- `analyzers/quality.py` calculates explainable brightness, contrast and sharpness heuristics.
+
+CPU-bound image work runs in a thread pool so an individual analysis does not block the FastAPI event loop. Worker responses are marked `no-store`, include a request ID, and use generic error messages for unexpected failures. The worker test suite checks image decoding, invalid inputs and quality output. New capabilities should be added as separate analyzers with independent tests and API routes rather than expanding the face detector into one tightly coupled module.
+
+## Vision studio capabilities
+
+The Vision Studio exposes three independent analysis modes:
+
+- **Face detection:** OpenCV Haar-cascade face-region detection. It does not identify people.
+- **Object detection:** OpenCV DNN with the pretrained MobileNet-SSD VOC model. The model recognizes a limited set of 20 common VOC classes (for example people, cars, bicycles, dogs and bottles); it is not a general-purpose detector for every object.
+- **Document OCR:** Tesseract OCR extracts visible text and word-level boxes from receipts, forms and document photos. OCR can make mistakes, especially on blurred, skewed or low-contrast images. Users should review extracted text before relying on it.
+
+The Docker worker image installs Tesseract and downloads the MobileNet-SSD model files during image build. The object detector is reported as unavailable rather than returning fabricated results if model files are missing. The OCR engine is independently checked by the worker health endpoint.
+
+## Vision analytics and data handling
+
+The authenticated Go API records account-scoped analysis metadata for object detection and OCR: capability, result count, image dimensions, processing duration and timestamp. Extracted OCR text, original images and object crops are not written to PostgreSQL. OCR text is returned only in the immediate API response. The account export includes vision analysis summaries but excludes extracted text. Users can inspect their combined face/object/OCR activity and export a local CSV from the Activity page.
+
+The worker uses one shared image decoder with a 10 MB byte limit and 25-megapixel limit. CPU-heavy processing is dispatched off the FastAPI event loop. Worker responses use no-store cache headers and a request ID. The Python test suite runs in CI alongside Go, SDK and web checks.
+
+The object detector uses the [MobileNet-SSD VOC implementation](https://github.com/chuanqi305/MobileNet-SSD), whose published model is evaluated on VOC0712. Its class coverage and accuracy are limited by that training dataset; do not treat detections as ground truth or use them as the sole basis for consequential decisions.
+
+
+## Private worker communication
+
+The Python worker's analysis routes are not public APIs. They require a bearer key shared only between the Go API and the worker. Configure the same randomly generated secret as `VISION_WORKER_API_KEY` on the Go API and `WORKER_API_KEY` on the worker. Keep it out of the frontend, source control, logs and user-facing error messages. The worker health endpoint remains public for service monitoring but reports a failed readiness status if the shared key is missing.
