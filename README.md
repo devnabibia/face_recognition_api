@@ -73,7 +73,7 @@ npm run build
 
 ## Detection worker
 
-The worker accepts a multipart image file upload (JPG, PNG or WebP, up to 10 MB) and returns normalized face bounding boxes. Images are processed in memory and are not written to persistent storage. It does not identify real-world identity or match faces against a gallery. Haar-cascade detection is a lightweight baseline and can miss faces or return false positives depending on image quality, angle and lighting.
+The worker accepts a multipart image file upload (JPG, PNG or WebP, up to 10 MB) and returns normalized face bounding boxes. Images are processed for each request and are not retained in persistent storage. It does not identify real-world identity or match faces against a gallery. Haar-cascade detection is a lightweight baseline and can miss faces or return false positives depending on image quality, angle and lighting.
 
 ## Important product boundary and roadmap
 
@@ -126,7 +126,7 @@ The web app includes a compact in-app activity notification panel, searchable an
 
 ## Workspace polish
 
-The analysis screen previews a selected local image file before submission, reports its pixel dimensions and warns when the preview is low resolution. JPG, PNG and WebP files up to 10 MB are accepted. Users must confirm they have permission and a lawful basis before submitting. The Go API validates the file signature and size, then forwards it to the OpenCV worker for in-memory processing; no image is persisted. Activity history can be exported as CSV, and a first-time onboarding note explains the workflow. Settings includes active device-session listing, per-device revocation and current-device sign-out. Session records are server-side and revocation invalidates the token. Camera capture is not implemented.
+The analysis screen previews a selected local image file before submission, reports its pixel dimensions and warns when the preview is low resolution. JPG, PNG and WebP files up to 10 MB are accepted. Users must confirm they have permission and a lawful basis before submitting. The Go API validates the file signature and size, then forwards the image bytes to the OpenCV worker. The image is processed for that request and is not retained in persistent storage. Activity history can be exported as CSV, and a first-time onboarding note explains the workflow. Settings includes active device-session listing, per-device revocation and current-device sign-out. Session records are server-side and revocation invalidates the token. Camera capture is not implemented.
 
 
 ## Account privacy controls
