@@ -26,6 +26,8 @@ func Connect(ctx context.Context, url string) (*pgxpool.Pool, error) {
 		"ALTER TABLE recognition_events ADD COLUMN IF NOT EXISTS image_width INTEGER NOT NULL DEFAULT 0",
 		"ALTER TABLE recognition_events ADD COLUMN IF NOT EXISTS image_height INTEGER NOT NULL DEFAULT 0",
 		"CREATE INDEX IF NOT EXISTS idx_recognition_events_user_created ON recognition_events(user_id, created_at DESC)",
+		"CREATE TABLE IF NOT EXISTS vision_events (id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, capability VARCHAR(40) NOT NULL, result_count INTEGER NOT NULL DEFAULT 0, image_width INTEGER NOT NULL DEFAULT 0, image_height INTEGER NOT NULL DEFAULT 0, processing_ms BIGINT NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
+		"CREATE INDEX IF NOT EXISTS idx_vision_events_user_created ON vision_events(user_id, created_at DESC)",
 		"CREATE TABLE IF NOT EXISTS biometric_consents (user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, purpose VARCHAR(80) NOT NULL, consent_version VARCHAR(40) NOT NULL, granted_at TIMESTAMPTZ NOT NULL, revoked_at TIMESTAMPTZ NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
 		"CREATE TABLE IF NOT EXISTS biometric_consent_events (id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, action VARCHAR(20) NOT NULL CHECK (action IN ('granted','revoked')), purpose VARCHAR(80) NOT NULL, consent_version VARCHAR(40) NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
 		"CREATE INDEX IF NOT EXISTS idx_biometric_consent_events_user_created ON biometric_consent_events(user_id, created_at DESC)",
