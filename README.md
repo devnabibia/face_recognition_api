@@ -6,7 +6,7 @@ SmartBrain is a modular computer-vision workspace backed by a Go API, PostgreSQL
 
 - **Web app** — React + TypeScript + Vite dashboard with registration, sign-in, account overview, face-analysis screen, session activity and settings.
 - **API** — Go 1.23 REST service with PostgreSQL persistence, bcrypt authentication and signed 24-hour bearer tokens.
-- **Detection worker** — Python FastAPI + OpenCV Haar-cascade service for face-region detection.
+- **Vision worker** — Python FastAPI with modular OpenCV face/object analyzers, Tesseract OCR and shared image validation.
 - **SDK** — strict TypeScript client for authentication, profile and detection endpoints.
 - **Infrastructure** — Docker Compose for local development and GitHub Actions for Go, SDK and web build checks.
 
@@ -78,7 +78,7 @@ npm run build
 
 ## Detection worker
 
-The worker accepts raw JPG, PNG or WebP image bytes from the authenticated Go API (up to 10 MB) and returns normalized face bounding boxes. Images are processed for each request and are not retained in persistent storage. It does not identify real-world identity or match faces against a gallery. Haar-cascade detection is a lightweight baseline and can miss faces or return false positives depending on image quality, angle and lighting.
+The worker accepts raw JPG, PNG or WebP image bytes from the authenticated Go API (up to 10 MB). It exposes separate face, object and OCR routes, processes images in memory and does not retain source images. The face detector does not identify real-world identities or match faces against a gallery. Haar-cascade detection is a lightweight baseline and can miss faces or return false positives depending on image quality, angle and lighting.
 
 ## Important product boundary and roadmap
 
@@ -148,7 +148,7 @@ The Go API's `GET /health` endpoint is a readiness check. `GET /health/details` 
 
 ## Verification scope
 
-GitHub Actions runs Go tests and vet, TypeScript SDK typechecking/build, and the Vite production build on pull requests and pushes to `main`. Automated browser end-to-end coverage and a full production biometric validation suite remain follow-up work.
+GitHub Actions runs Go tests and vet, Python worker tests, a full worker Docker build and model/OCR smoke test, TypeScript SDK typechecking/build, and the Vite production build on pull requests and pushes to `main`. Automated browser end-to-end coverage and a full production biometric validation suite remain follow-up work.
 
 
 ## Device sessions and privacy endpoints
