@@ -17,6 +17,8 @@ services:
   opencv:
     build: ./opencv-worker
     ports: ["8090:8090"]
+    environment:
+      WORKER_API_KEY: ${VISION_WORKER_API_KEY:-local-only-change-me}
   api:
     build: .
     ports: ["8080:8080"]
@@ -26,6 +28,7 @@ services:
       JWT_SECRET: change-this-development-secret-to-a-random-32-character-value
       ALLOWED_ORIGINS: http://localhost:5173
       OPENCV_SERVICE_URL: http://opencv:8090
+      VISION_WORKER_API_KEY: ${VISION_WORKER_API_KEY:-local-only-change-me}
     depends_on:
       db:
         condition: service_healthy
