@@ -2,7 +2,7 @@ package config
 
 import "os"
 
-type Config struct { Port, DatabaseURL, JWTSecret, AllowedOrigins, RecognitionURL, AdminEmails string }
+type Config struct { Port, DatabaseURL, JWTSecret, AllowedOrigins, RecognitionURL, WorkerAPIKey, AdminEmails string }
 
 func Load() Config {
  return Config{
@@ -11,6 +11,7 @@ func Load() Config {
   JWTSecret: env("JWT_SECRET",""),
   AllowedOrigins: env("ALLOWED_ORIGINS","http://localhost:5173"),
   RecognitionURL: env("OPENCV_SERVICE_URL","http://localhost:8090"),
+  WorkerAPIKey: env("VISION_WORKER_API_KEY",""),
   AdminEmails: env("ADMIN_EMAILS",""),
  }
 }
