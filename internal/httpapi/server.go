@@ -128,16 +128,19 @@ type recognitionEvent struct {
  ID int64 `json:"id"`
  Provider string `json:"provider"`
  Status string `json:"status"`
+ FaceCount int `json:"face_count"`
+ ImageWidth int `json:"image_width"`
+ ImageHeight int `json:"image_height"`
  CreatedAt time.Time `json:"created_at"`
 }
 func (s *Server) history(w http.ResponseWriter, r *http.Request) {
- rows, err := s.db.Query(r.Context(), `SELECT id, provider, status, created_at FROM recognition_events WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50`, userID(r))
+ rows, err := s.db.Query(r.Context(), `SELECT id, provider, status, face_count, image_width, image_height, created_at FROM recognition_events WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100`, userID(r))
  if err != nil { fail(w, 500, "could not load recognition history"); return }
  defer rows.Close()
  events := make([]recognitionEvent, 0)
  for rows.Next() {
   var event recognitionEvent
-  if err := rows.Scan(&event.ID, &event.Provider, &event.Status, &event.CreatedAt); err != nil { fail(w, 500, "could not load recognition history"); return }
+  if err := rows.Scan(&event.ID, &event.Provider, &event.Status, &event.FaceCount, &event.ImageWidth, &event.ImageHeight, &event.CreatedAt); err != nil { fail(w, 500, "could not load recognition history"); return }
   events = append(events, event)
  }
  if err := rows.Err(); err != nil { fail(w, 500, "could not load recognition history"); return }
@@ -197,8 +200,8 @@ func (s *Server) recognize(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	if _, err = tx.Exec(r.Context(),
-		`INSERT INTO recognition_events(user_id, provider, status) VALUES($1, 'opencv', 'completed')`,
-		userID(r)); err != nil {
+		`INSERT INTO recognition_events(user_id, provider, status, face_count, image_width, image_height) VALUES($1, 'opencv', 'completed', $2, $3, $4)`,
+		userID(r), len(result.Faces), result.ImageWidth, result.ImageHeight); err != nil {
 		fail(w, 500, "could not save recognition result")
 		return
 	}
@@ -214,6 +217,9 @@ func (s *Server) recognize(w http.ResponseWriter, r *http.Request) {
 		"provider":       "opencv",
 		"faces_detected": len(result.Faces),
 		"faces":          result.Faces,
+		"image_width":    result.ImageWidth,
+		"image_height":   result.ImageHeight,
+		"model":           result.Model,
 	})
 }
 func (s *Server) cors(next http.Handler) http.Handler { allowed:=map[string]bool{}; for _,v:=range strings.Split(s.cfg.AllowedOrigins,","){ allowed[strings.TrimSpace(v)]=true }; return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request) {
