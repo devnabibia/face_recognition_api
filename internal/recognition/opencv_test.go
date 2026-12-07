@@ -61,7 +61,7 @@ func TestExtractTextUsesOCRWorkerRoute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := client.ExtractText(t.Context(), []byte("image"), "image/jpeg")
+	result, err := client.ExtractText(context.Background(), []byte("image"), "image/jpeg")
 	if err != nil {
 		t.Fatal(err)
 	}
