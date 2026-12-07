@@ -104,11 +104,13 @@ func (s *Server) recordFailedLogin(r *http.Request, email string) {
 func (s *Server) adminMetrics(w http.ResponseWriter, r *http.Request) {
 	if !s.isAdmin(r) { fail(w, http.StatusForbidden, "administrator access required"); return }
 	var users, suspended, recognitions, recognitions24h, security24h int64
+	var objectAnalyses, ocrAnalyses, objectsDetected, wordsExtracted, vision24h int64
 	ctx := r.Context()
 	if err := s.db.QueryRow(ctx, "SELECT COUNT(*), COUNT(*) FILTER (WHERE status='suspended') FROM users").Scan(&users, &suspended); err != nil { fail(w,500,"could not load metrics"); return }
 	if err := s.db.QueryRow(ctx, "SELECT COUNT(*), COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '24 hours') FROM recognition_events").Scan(&recognitions, &recognitions24h); err != nil { fail(w,500,"could not load metrics"); return }
+	if err := s.db.QueryRow(ctx, "SELECT COUNT(*) FILTER (WHERE capability='object_detection'), COUNT(*) FILTER (WHERE capability='ocr'), COALESCE(SUM(result_count) FILTER (WHERE capability='object_detection'),0), COALESCE(SUM(result_count) FILTER (WHERE capability='ocr'),0), COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '24 hours') FROM vision_events").Scan(&objectAnalyses, &ocrAnalyses, &objectsDetected, &wordsExtracted, &vision24h); err != nil { fail(w,500,"could not load metrics"); return }
 	if err := s.db.QueryRow(ctx, "SELECT COUNT(*) FROM security_events WHERE created_at > NOW() - INTERVAL '24 hours'").Scan(&security24h); err != nil { fail(w,500,"could not load metrics"); return }
-	writeJSON(w,200,map[string]int64{"users":users,"suspended_users":suspended,"recognitions":recognitions,"recognitions_last_24h":recognitions24h,"security_events_last_24h":security24h})
+	writeJSON(w,200,map[string]int64{"users":users,"suspended_users":suspended,"recognitions":recognitions,"recognitions_last_24h":recognitions24h,"security_events_last_24h":security24h,"object_analyses":objectAnalyses,"ocr_analyses":ocrAnalyses,"objects_detected":objectsDetected,"words_extracted":wordsExtracted,"vision_analyses_last_24h":vision24h})
 }
 
 func (s *Server) updateUserStatus(w http.ResponseWriter, r *http.Request) {
