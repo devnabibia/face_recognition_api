@@ -41,3 +41,27 @@ def test_quality_metrics_are_finite_and_explainable():
     assert quality["assessment"] in {"looks_usable", "needs_attention"}
     assert isinstance(quality["notes"], list)
     assert all(np.isfinite(quality[key]) for key in ("brightness", "contrast", "sharpness"))
+
+
+def test_object_detector_is_optional_without_model_files(monkeypatch, tmp_path):
+    from analyzers.objects import load_object_detector
+
+    monkeypatch.setenv("OBJECT_MODEL_DIR", str(tmp_path))
+    assert load_object_detector() is None
+
+
+def test_ocr_response_is_bounded_and_ignores_negative_confidence(monkeypatch):
+    from analyzers import ocr
+
+    monkeypatch.setattr(ocr.pytesseract, "image_to_data", lambda *args, **kwargs: {
+        "text": ["SmartBrain", "", "ignored"],
+        "conf": ["92", "-1", "-1"],
+        "left": [1, 0, 0],
+        "top": [2, 0, 0],
+        "width": [30, 0, 0],
+        "height": [10, 0, 0],
+    })
+    result = ocr.extract_text(np.zeros((40, 40, 3), dtype=np.uint8))
+    assert result["text"] == "SmartBrain"
+    assert result["word_count"] == 1
+    assert result["words"][0]["confidence"] == 0.92
